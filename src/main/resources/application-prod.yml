@@ -1,9 +1,17 @@
-# 배포(Cloud Run) 설정. 값은 모두 환경 변수(Secret Manager 연결)로 받아요.
+# DB 접속 값은 Secret Manager를 연결한 환경 변수로 받아요.
 spring:
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
+  lifecycle:
+    timeout-per-shutdown-phase: 8s
   jpa:
     hibernate:
       ddl-auto: validate
+
+server:
+  shutdown: graceful
