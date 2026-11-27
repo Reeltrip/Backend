@@ -14,10 +14,10 @@ Clock·가짜 외부 클라이언트로 부분/전체 실패, 기한, 풀 포화
 
 - 칼럼: `attempts`(시도 횟수, 시도 번호로도 써요), `lease_until`(임대 만료), `next_attempt_at`(다시 집을 시각). DDL은 [sql/006-db-job-queue.sql](sql/006-db-job-queue.sql).
 - 작업자(`SourceAnalysisRunner`)는 짧은 READ COMMITTED 트랜잭션에서 `FOR UPDATE SKIP LOCKED`로 링크만 잠가 집고, 상태를 ANALYZING·임대 2분·시도+1로 바꿔 커밋해요. Gemini·Maps는 트랜잭션 밖이에요. 부모 source는 따로 커밋해요(완료 집계의 부모→링크 잠금 순서와 반대라 교착을 피하려고).
-- 집는 대상: `PENDING`이고 다음 시도 시각이 지났거나 없는 링크, 임대가 끝난 `ANALYZING` 링크(강제 종료·크래시). 접수 30분이 지났거나 시도 3번을 다 쓴 채 임대가 끝난 링크는 분석하지 않고 SOURCE_ANALYSIS_TIMEOUT으로 끝내요.
+- 집는 대상: `PENDING`이고 다음 시도 시각이 지났거나 없는 링크, 임대가 끝난 `ANALYZING` 링크(강제 종료·크래시). 임대가 비어 있는 `ANALYZING`(006 적용 뒤 이전 버전 서버가 시작한 분석)은 006의 UPDATE와 같이 마지막 갱신 3분 뒤를 만료로 봐서, 전환 중에 같은 링크를 두 번 분석하지 않아요. 접수 30분이 지났거나 시도 3번을 다 쓴 채 임대가 끝난 링크는 분석하지 않고 SOURCE_ANALYSIS_TIMEOUT으로 끝내요.
 - 완료·실패·재시도·내려놓기는 시도 번호가 같을 때만 기록해요. 임대가 끝나 다른 작업자가 다시 집은 뒤 늦게 끝난 이전 시도는 아무것도 바꾸지 못해요.
-- 실패 분류(`AnalysisFailure`): 다시 시도는 기한 초과, Gemini 429·5xx·연결 실패, PLACE_SEARCH_FAILED, 예상하지 못한 예외 → 30초 → 2분 뒤(3번째 실패면 그 이유로 확정). 바로 확정은 SOURCE_FETCH_FAILED(잘못된·지원하지 않는 주소, 비공개·404), Gemini 그 밖의 4xx, 형식 오류 반복, 넘길 내용 없음, 추출 0장.
-  - 수집기는 원인을 담지 않고 SOURCE_FETCH_FAILED만 던져서 인스타·블로그 연결 오류도 확정으로 봐요(BE 1 수집기를 고치지 않았어요).
+- 실패 분류(`AnalysisFailure`): 다시 시도는 기한 초과, Gemini 429·5xx·연결 실패, 수집 중 소켓 오류·시간 초과·링크 서버 5xx, PLACE_SEARCH_FAILED, 예상하지 못한 예외 → 30초 → 2분 뒤(3번째 실패면 그 이유로 확정). 바로 확정은 그 밖의 SOURCE_FETCH_FAILED(잘못된·지원하지 않는 주소, 비공개·404, 본문 없음), Gemini 그 밖의 4xx, 형식 오류 반복, 넘길 내용 없음, 추출 0장.
+  - 수집기(인스타·블로그·일반 웹)는 SOURCE_FETCH_FAILED에 원래 예외를 원인으로 담아요. 수집기가 주소나 본문 문제도 일반 IOException으로 던져서, 소켓 오류·수신 중단·시간 초과(DNS 조회 포함)처럼 구분되는 I/O 오류와 HTTP 5xx를 다시 시도해요. 존재하지 않는 호스트는 바로 확정해요.
 - 정상 종료(SIGTERM): 종료 표시 뒤 진행 중 작업을 끊고 실패 대신 PENDING으로 되돌려요(임대 비움, 시도 횟수 그대로, 바로 다시 집을 수 있음). 5초 안에 끝나지 않은 작업도 내려놓아요. 강제 종료면 임대(2분)가 끝난 뒤 다시 집어요.
 - 깨우기: 접수 커밋 직후(`SourceAnalysisListener`)와 작업 하나가 끝난 직후 바로 집어요. 30초 폴링은 놓친 작업을 줍는 용도예요.
 - 동시 실행은 `ANALYSIS_CONCURRENCY`(기본 2, 1~4). 외부 호출 중에는 DB 연결을 잡지 않아서 연결은 상태 기록 때만 잠깐 써요. 메모리 대기열과 SOURCE_ANALYSIS_BUSY는 더 쓰지 않아요.

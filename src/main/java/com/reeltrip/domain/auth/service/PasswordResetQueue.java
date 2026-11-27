@@ -16,6 +16,7 @@ import com.reeltrip.domain.auth.repository.PasswordResetRequestRepository;
 public class PasswordResetQueue {
     static final Duration MAX_AGE = Duration.ofMinutes(30);
     static final int MAX_ATTEMPTS = 3;
+    private static final Duration RETENTION = Duration.ofDays(1);
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final List<Duration> RETRY_DELAYS = List.of(Duration.ofSeconds(30), Duration.ofMinutes(2));
     private final PasswordResetRequestRepository requests;
@@ -54,10 +55,13 @@ public class PasswordResetQueue {
         });
     }
 
+    /** 접수 30분이 지난 미처리 요청을 만료시키고, 접수 후 하루가 지난 완료·실패·만료 행을 지워요. */
     @Transactional
     public int expire() {
         LocalDateTime now = LocalDateTime.now(clock);
-        return requests.expireOlderThan(now.minus(MAX_AGE), now);
+        int expired = requests.expireOlderThan(now.minus(MAX_AGE), now);
+        requests.deleteFinishedOlderThan(now.minus(RETENTION));
+        return expired;
     }
 
     // 임대가 끝나 다른 작업자가 다시 집었으면 시도 번호가 달라요. 늦게 끝난 이전 시도는 기록하지 않아요.

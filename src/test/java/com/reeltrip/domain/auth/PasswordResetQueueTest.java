@@ -89,6 +89,29 @@ class PasswordResetQueueTest {
         assertThat(row.getStatus()).isEqualTo(PasswordResetRequest.Status.EXPIRED); assertThat(row.getEmail()).isNull();
     }
 
+    @Test @DisplayName("끝낸 요청은 접수 하루 뒤 지우고, 아직 대기 중이거나 하루가 안 된 요청은 남긴다.")
+    void deletesFinishedRequestsAfterOneDay() {
+        LocalDateTime yesterday = LocalDateTime.now(clock);
+        time(NOW.plus(Duration.ofDays(1)));
+        LocalDateTime today = LocalDateTime.now(clock);
+        for (var status : List.of(PasswordResetRequest.Status.DONE,
+                PasswordResetRequest.Status.FAILED, PasswordResetRequest.Status.EXPIRED)) {
+            var finished = PasswordResetRequest.accept("finished@example.test", yesterday);
+            finished.finish(status, yesterday.plusMinutes(30));
+            requests.save(finished);
+        }
+        var recent = PasswordResetRequest.accept("recent@example.test", yesterday.plusSeconds(1));
+        recent.finish(PasswordResetRequest.Status.DONE, yesterday.plusMinutes(1));
+        var active = PasswordResetRequest.accept("active@example.test", yesterday);
+        active.startAttempt(today.plusMinutes(1));
+        requests.saveAll(List.of(recent, active));
+
+        queue.expire();
+
+        assertThat(requests.findAll()).extracting(PasswordResetRequest::getPasswordResetRequestId)
+                .containsExactlyInAnyOrder(recent.getPasswordResetRequestId(), active.getPasswordResetRequestId());
+    }
+
     @Test @DisplayName("SMTP가 실패하면 30초·2분 뒤 다시 보내고 세 번 모두 실패하면 이메일을 지우고 끝낸다.")
     void retriesSmtpThenGivesUp(CapturedOutput output) {
         // given

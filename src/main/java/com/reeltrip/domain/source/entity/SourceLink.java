@@ -1,6 +1,7 @@
 // BE 2가 뼈대로 먼저 만듦 (2026-11-12). BE 1이 이어서 구현
 package com.reeltrip.domain.source.entity;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 import com.reeltrip.global.common.BaseTimeEntity;
@@ -26,6 +27,8 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "source_link", indexes = @Index(name = "idx_source_link_queue", columnList = "status, next_attempt_at"))
 public class SourceLink extends BaseTimeEntity {
+
+    public static final Duration LEGACY_LEASE = Duration.ofMinutes(3);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -101,8 +104,12 @@ public class SourceLink extends BaseTimeEntity {
         this.nextAttemptAt = nextAttemptAt;
     }
 
+    /** 임대가 없으면 이전 버전 서버가 시작한 분석이에요. 마지막 갱신 3분 뒤를 만료로 봐요(006 SQL과 같은 규칙). */
     public boolean isLeaseExpired(LocalDateTime now) {
-        return leaseUntil == null || !now.isBefore(leaseUntil);
+        if (leaseUntil != null) {
+            return !now.isBefore(leaseUntil);
+        }
+        return getUpdatedAt() != null && !now.isBefore(getUpdatedAt().plus(LEGACY_LEASE));
     }
 
     public void markDone(String draftJson) {

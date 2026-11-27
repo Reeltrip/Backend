@@ -26,4 +26,14 @@ public interface PasswordResetRequestRepository extends JpaRepository<PasswordRe
             + " where r.status = com.reeltrip.domain.auth.entity.PasswordResetRequest.Status.PENDING and r.requestedAt <= :cutoff"
             + " and (r.leaseUntil is null or r.leaseUntil <= :now)")
     int expireOlderThan(@Param("cutoff") LocalDateTime cutoff, @Param("now") LocalDateTime now);
+
+    /** 끝낸 요청(원문 없음)은 하루 뒤 지워 테이블이 계속 커지지 않게 해요. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            delete from PasswordResetRequest r where r.requestedAt <= :cutoff and r.status in (
+                com.reeltrip.domain.auth.entity.PasswordResetRequest.Status.DONE,
+                com.reeltrip.domain.auth.entity.PasswordResetRequest.Status.FAILED,
+                com.reeltrip.domain.auth.entity.PasswordResetRequest.Status.EXPIRED)
+            """)
+    int deleteFinishedOlderThan(@Param("cutoff") LocalDateTime cutoff);
 }

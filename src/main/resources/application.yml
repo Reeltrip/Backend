@@ -72,7 +72,8 @@ app:
       enabled: ${DEV_LOGIN_ENABLED:false}
     password-reset:
       poll-interval: PT30S
-      ip-limit-per-minute: 5
+      # 분당 IP별 요청 수. 판정 IP가 모두 같게 나오면(프록시 IP) 크게 올려 바로 꺼요.
+      ip-limit-per-minute: ${PASSWORD_RESET_IP_LIMIT_PER_MINUTE:5}
       # X-Forwarded-For 오른쪽 끝에서 몇 번째 값을 클라이언트 IP로 볼지. Cloud Run·Caddy 앞 하나면 1, 프록시 없이 직접 받으면 0
       trusted-proxy-hops: ${PASSWORD_RESET_TRUSTED_PROXY_HOPS:1}
   jwt:

@@ -50,7 +50,7 @@ public class AnalysisStateService {
     public Claimed claim(int limit) {
         if(limit<1) { return new Claimed(List.of(),List.of()); }
         var now=LocalDateTime.now(clock);
-        var picked=new ArrayList<>(links.findLeaseExpiredForUpdateSkipLocked(now,limit));
+        var picked=new ArrayList<>(links.findLeaseExpiredForUpdateSkipLocked(now,now.minus(SourceLink.LEGACY_LEASE),limit));
         if(picked.size()<limit) { picked.addAll(links.findReadyForUpdateSkipLocked(now,limit-picked.size())); }
         var work=new ArrayList<Work>(); var abandoned=new ArrayList<Long>();
         for(var link:picked) {

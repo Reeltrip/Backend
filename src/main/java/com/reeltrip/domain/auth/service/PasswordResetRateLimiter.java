@@ -2,6 +2,8 @@ package com.reeltrip.domain.auth.service;
 
 import java.time.Clock;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import com.reeltrip.global.exception.BusinessException;
@@ -14,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 @Component
 public class PasswordResetRateLimiter {
+    private static final Logger IP_LOG = LoggerFactory.getLogger("passwordreset.clientip");
     private static final long WINDOW_MILLIS = 60_000;
     // 서로 다른 IP가 아주 많아도 메모리가 계속 늘지 않게, 넘으면 지난 분의 기록을 지워요.
     private static final int MAX_TRACKED = 10_000;
@@ -32,8 +35,10 @@ public class PasswordResetRateLimiter {
     public void check(HttpServletRequest request) {
         long minute = clock.instant().toEpochMilli() / WINDOW_MILLIS;
         if (windows.size() > MAX_TRACKED) { windows.values().removeIf(window -> window.minute() < minute); }
-        var window = windows.compute(clientIp(request),
-                (ip, current) -> current == null || current.minute() != minute ? new Window(minute, 1) : new Window(minute, current.count() + 1));
+        String ip = clientIp(request);
+        IP_LOG.debug("Password reset client IP: {}", ip);
+        var window = windows.compute(ip, (key, current) -> current == null || current.minute() != minute
+                ? new Window(minute, 1) : new Window(minute, current.count() + 1));
         if (window.count() > limitPerMinute) { throw new BusinessException(ErrorCode.PASSWORD_RESET_TOO_FREQUENT); }
     }
 

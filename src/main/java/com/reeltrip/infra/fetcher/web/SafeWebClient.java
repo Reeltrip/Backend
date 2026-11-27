@@ -53,6 +53,9 @@ public class SafeWebClient {
                 current = next;
                 continue;
             }
+            if (response.status() >= 500 && response.status() < 600) {
+                throw new UpstreamServerErrorException(response.status());
+            }
             String type = response.headers().getOrDefault("content-type", "");
             String mime = type.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
             if (response.status() != 200 || !List.of("text/html", "application/xhtml+xml").contains(mime)) {

@@ -30,7 +30,11 @@ public interface SourceLinkRepository extends JpaRepository<SourceLink, Long> {
     List<SourceLink> findReadyForUpdateSkipLocked(@Param("now") LocalDateTime now, @Param("limit") int limit);
 
     // 임대가 끝난 분석 중 링크. 강제 종료·크래시로 작업자가 사라진 경우예요.
-    @Query(value = "select * from source_link where status = 'ANALYZING' and (lease_until is null or lease_until <= :now)"
+    // 임대가 없는 행은 006 적용 뒤 이전 버전 서버가 분석을 시작한 행이라, 006의 UPDATE와 같이 마지막 갱신 3분 뒤를 임대 만료로 봐요
+    // (coalesce(lease_until, updated_at + 3분) <= now와 같은 조건. 3분 전 시각은 legacyCutoff로 받아 MySQL·H2 문법 차이를 피해요).
+    @Query(value = "select * from source_link where status = 'ANALYZING'"
+            + " and (lease_until <= :now or (lease_until is null and updated_at <= :legacyCutoff))"
             + " order by source_link_id limit :limit for update skip locked", nativeQuery = true)
-    List<SourceLink> findLeaseExpiredForUpdateSkipLocked(@Param("now") LocalDateTime now, @Param("limit") int limit);
+    List<SourceLink> findLeaseExpiredForUpdateSkipLocked(@Param("now") LocalDateTime now,
+            @Param("legacyCutoff") LocalDateTime legacyCutoff, @Param("limit") int limit);
 }

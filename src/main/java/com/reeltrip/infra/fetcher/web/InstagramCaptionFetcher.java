@@ -70,7 +70,7 @@ public class InstagramCaptionFetcher implements ContentFetcher {
             deadline.millis(10_000);
             return new FetchedContent(Platform.INSTAGRAM, url, caption, thumbnail);
         } catch (IOException | RuntimeException e) {
-            throw new BusinessException(ErrorCode.SOURCE_FETCH_FAILED);
+            throw new BusinessException(ErrorCode.SOURCE_FETCH_FAILED, e);
         }
     }
 

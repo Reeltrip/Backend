@@ -34,9 +34,10 @@ MySQL REPEATABLE READ에서 이전 조회 스냅샷이 있어도 새로 발급�
 
 - 접수: 200 전에 `password_reset_request`에 (email, PENDING, 접수 시각)을 커밋해요. 가입 안 된 주소도 똑같이 저장하고 요청 단계에서 회원을 조회하지 않아요. DDL은 [sql/006-db-job-queue.sql](sql/006-db-job-queue.sql).
 - 작업자(`PasswordResetWorker`): 짧은 트랜잭션에서 `FOR UPDATE SKIP LOCKED`로 한 건을 집고 임대 2분·시도+1을 커밋해요. 그 뒤 회원 확인·60초 제한·토큰 발급을 짧은 트랜잭션으로 커밋하고, SMTP는 트랜잭션 밖에서 보내요. 보내고 나면 이전 링크를 지우고 요청을 DONE으로 바꾸며 이메일 원문을 비워요. 가입 안 된 주소도 DONE(원문 비움)이고 메일은 보내지 않아요.
-- SMTP 실패는 30초 → 2분 뒤 다시 보내고, 세 번째도 실패하면 FAILED(원문 비움)예요. 접수 30분이 지나도록 못 보낸 요청은 보내지 않고 EXPIRED(원문 비움)로 바꿔요. 처리 중(임대 중)인 행은 건드리지 않아요.
+- SMTP 실패는 30초 → 2분 뒤 다시 보내고, 세 번째도 실패하면 FAILED(원문 비움)예요. 접수 30분이 지나도록 못 보낸 요청은 보내지 않고 EXPIRED(원문 비움)로 바꿔요. 처리 중(임대 중)인 행은 건드리지 않아요. 끝낸 행(DONE·FAILED·EXPIRED)은 접수 하루 뒤 지워요.
 - SMTP가 받은 직후 서버가 죽으면 임대가 끝난 뒤 다시 보내 메일이 두 번 갈 수 있어요. 두 번째 메일이 오면 첫 링크는 무효예요.
-- IP 제한(`PasswordResetRateLimiter`): 분당 5회, 서버 메모리 카운터예요. 인스턴스마다 따로 세서 인스턴스 N개면 최대 N배이고, 재시작하면 처음부터 세요.
+- IP 제한(`PasswordResetRateLimiter`): 분당 5회(`PASSWORD_RESET_IP_LIMIT_PER_MINUTE`), 서버 메모리 카운터예요. 판정 IP가 모두 같게 나오면 이 값을 크게 올려 바로 꺼요. 인스턴스마다 따로 세서 인스턴스 N개면 최대 N배이고, 재시작하면 처음부터 세요.
+  - 배포 직후 `LOGGING_LEVEL_PASSWORDRESET_CLIENTIP=DEBUG`로 두 네트워크에서 재설정 요청을 보내 `Password reset client IP` 로그를 비교해요. 확인이 끝나면 DEBUG 설정을 제거해요.
   - 클라이언트 IP는 X-Forwarded-For의 **오른쪽 끝에서** `PASSWORD_RESET_TRUSTED_PROXY_HOPS`(기본 1)번째 값이에요. 맨 앞 값은 클라이언트가 마음대로 넣을 수 있어서 쓰지 않아요. 헤더가 없으면 접속 주소예요.
   - Cloud Run은 본 주소를 오른쪽 끝에 붙여요(공식 문서가 아니라 커뮤니티 실험으로 확인, 운영에서 확인 필요). Caddy `reverse_proxy`는 기본(`trusted_proxies` 없음)에서 받은 헤더를 버리고 접속 주소 하나만 넣어요. 둘 다 1이에요.
   - Cloud Run 앞에 외부 HTTPS 부하 분산기를 두면 `<클라이언트>, <부하 분산기>`로 두 개가 붙어 2로 바꿔야 해요. VM에서는 앱 포트를 Caddy만 접속하게(127.0.0.1) 막아야 해요. 앱에 바로 접속할 수 있으면 헤더를 꾸며 제한을 피할 수 있어요.

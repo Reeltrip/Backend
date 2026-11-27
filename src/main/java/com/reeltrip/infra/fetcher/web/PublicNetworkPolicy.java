@@ -68,7 +68,7 @@ public class PublicNetworkPolicy {
             Thread.currentThread().interrupt();
             throw new IOException("수집 작업이 중단됐어요.");
         } catch (ExecutionException | TimeoutException e) {
-            throw new IOException("웹 주소를 확인하지 못했어요.");
+            throw new IOException("웹 주소를 확인하지 못했어요.", e);
         } finally {
             result.cancel(true);
         }

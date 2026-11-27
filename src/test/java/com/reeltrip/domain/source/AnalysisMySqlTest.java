@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.reeltrip.domain.source.dto.SourceCreateRequest;
 import com.reeltrip.domain.source.entity.AnalysisStatus;
 import com.reeltrip.domain.source.entity.Platform;
@@ -30,6 +31,25 @@ class AnalysisMySqlTest {
     @Autowired SourceService service;
     @Autowired AnalysisStateService state;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
+
+    @Test
+    @DisplayName("MySQL에서 임대 없이 분석 중인 링크는 마지막 갱신 3분 뒤에 다시 집는다.")
+    void waitsForLegacyClaimsToExpire() {
+        var owner = users.save(TestFixtures.user(UUID.randomUUID() + "@example.test"));
+        var receipt = service.createSource(owner.getUserId(),
+                new SourceCreateRequest(List.of("https://youtu.be/abcDEF12345")));
+        String update = "update source_link set status = 'ANALYZING',"
+                + " updated_at = DATE_SUB(created_at, INTERVAL ? MINUTE) where source_id = ?";
+        jdbc.update(update, 1, receipt.sourceId());
+        assertThat(state.claim(1).work()).isEmpty();
+
+        jdbc.update(update, 4, receipt.sourceId());
+        var work = state.claim(1).work();
+        assertThat(work).hasSize(1);
+        assertThat(work.getFirst().attempt()).isEqualTo(1);
+        state.fail(work.getFirst().linkId(), work.getFirst().attempt(), ErrorCode.SOURCE_FETCH_FAILED);
+    }
 
     @Test
     @DisplayName("MySQL REPEATABLE READ에서 동시 링크 완료·부분 실패의 마지막 집계가 유실되지 않는다.")

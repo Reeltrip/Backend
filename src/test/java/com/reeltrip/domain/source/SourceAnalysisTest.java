@@ -109,6 +109,22 @@ class SourceAnalysisTest {
         assertThat(children(source).getFirst().getStatus()).isEqualTo(AnalysisStatus.DONE);
     }
 
+    @Test @DisplayName("006 적용 뒤 이전 버전 서버가 분석을 시작한(임대 없는) 링크는 마지막 갱신 3분 뒤에만 다시 집는다.")
+    void legacyAnalyzingWaitsThreeMinutes() {
+        at(now.minusSeconds(60));
+        var source = create(1);
+        Long id = children(source).getFirst().getSourceLinkId();
+        jdbc.update("update source_link set status = 'ANALYZING' where source_link_id = ?", id);
+
+        at(now);
+        assertThat(state.claim(1).work()).isEmpty();
+
+        at(now.plusSeconds(180));
+        var work = state.claim(1).work();
+        assertThat(work).extracting(AnalysisStateService.Work::linkId).containsExactly(id);
+        assertThat(work.getFirst().attempt()).isEqualTo(1);
+    }
+
     @Test @DisplayName("시도 3번을 모두 쓴 채 작업자가 사라지면 다시 분석하지 않고 시간 초과로 끝낸다.")
     void abandonsAfterMaxAttempts() {
         // given
