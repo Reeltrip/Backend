@@ -56,12 +56,25 @@ app:
   analysis:
     enabled: ${ANALYSIS_ENABLED:true}
     link-timeout: PT90S
+    # source_link 테이블 큐. DB 연결 풀(3개)을 넘지 않게 동시 분석은 작게 시작해요.
+    concurrency: ${ANALYSIS_CONCURRENCY:2}
+    poll-interval: PT30S
+    max-attempts: 3
+    # 임대는 기한(90초)보다 길어야 해요. 지나도 분석 중이면 작업자가 죽은 것으로 보고 다시 집어요.
+    lease: PT2M
+    # 접수 30분이 지난 링크는 다시 분석하지 않고 SOURCE_ANALYSIS_TIMEOUT으로 끝내요.
+    max-age: PT30M
   maps:
     # 2026-11-16: 저장 허용 예외 확인 전 영구 보강은 기본 비활성으로 유지해요.
     persist-enrichment: ${MAPS_PERSIST_ENRICHMENT:true}
   auth:
     dev-login:
       enabled: ${DEV_LOGIN_ENABLED:false}
+    password-reset:
+      poll-interval: PT30S
+      ip-limit-per-minute: 5
+      # X-Forwarded-For 오른쪽 끝에서 몇 번째 값을 클라이언트 IP로 볼지. Cloud Run·Caddy 앞 하나면 1, 프록시 없이 직접 받으면 0
+      trusted-proxy-hops: ${PASSWORD_RESET_TRUSTED_PROXY_HOPS:1}
   jwt:
     secret: ${JWT_SECRET}
     access-token-minutes: 30

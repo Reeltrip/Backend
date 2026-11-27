@@ -1,33 +1,19 @@
 package com.reeltrip.domain.auth.service;
 
-import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
+/** 요청을 DB에 접수(커밋)한 뒤 작업자를 깨워요. 계정 조회·SMTP는 작업자에서만 해요. */
 @Component
 public class PasswordResetDispatcher {
-    private static final Logger log = LoggerFactory.getLogger(PasswordResetDispatcher.class);
-    private final Executor executor;
-    private final PasswordResetService service;
+    private final PasswordResetQueue queue;
+    private final PasswordResetWorker worker;
 
-    public PasswordResetDispatcher(@Qualifier("passwordResetExecutor") Executor executor, PasswordResetService service) {
-        this.executor = executor; this.service = service;
+    public PasswordResetDispatcher(PasswordResetQueue queue, PasswordResetWorker worker) {
+        this.queue = queue; this.worker = worker;
     }
 
     public void request(String email) {
-        try {
-            executor.execute(() -> {
-                try { service.request(email); }
-                catch (RuntimeException error) {
-                    // 예외 본문·수신 주소·링크·비밀번호는 남기지 않아요.
-                    log.warn("재설정 메일 작업 실패: {}", error.getClass().getSimpleName());
-                }
-            });
-        } catch (RejectedExecutionException error) {
-            log.warn("재설정 메일 작업 대기열이 가득 찼어요.");
-        }
+        queue.accept(email);
+        worker.wake();
     }
 }
