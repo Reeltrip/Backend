@@ -89,7 +89,7 @@ class SourceHttpMySqlTest {
             var source = sources.findById(id).orElseThrow();
             var savedLinks = links.findAllBySource_SourceIdOrderBySourceLinkIdAsc(id);
             source.markAnalyzing();
-            savedLinks.get(0).markAnalyzing();
+            savedLinks.get(0).startAttempt(null);
             savedLinks.get(0).markDone("""
                     [{"category":"FOOD","name":"보완할 장소","sourceTimestampSec":42},
                     {"category":"TIP","name":"환전","subType":"환전","applicableRegion":"후쿠오카"}]

@@ -26,6 +26,10 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
     @Query("delete from PasswordResetToken reset where reset.user.userId = :userId")
     void deleteAllByUserUserId(@Param("userId") Long userId);
 
+    @Modifying(flushAutomatically = true)
+    @Query("delete from PasswordResetToken reset where reset.user.userId = :userId and reset.passwordResetTokenId <> :keepId")
+    void deleteAllByUserUserIdExcept(@Param("userId") Long userId, @Param("keepId") Long keepId);
+
     @Query("select reset.user.userId from PasswordResetToken reset where reset.tokenHash = :hash")
     Optional<Long> userIdByHash(@Param("hash") String hash);
 }

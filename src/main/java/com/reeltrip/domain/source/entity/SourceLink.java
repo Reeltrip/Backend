@@ -1,6 +1,9 @@
 // BE 2가 뼈대로 먼저 만듦 (2026-11-12). BE 1이 이어서 구현
 package com.reeltrip.domain.source.entity;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+
 import com.reeltrip.global.common.BaseTimeEntity;
 import com.reeltrip.global.exception.ErrorCode;
 
@@ -12,14 +15,20 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** 분석할 링크 하나와 그 상태·카드 초안 (ERD source_link). place.source_link_id가 이 테이블을 가리켜요. */
+/**
+ * 분석할 링크 하나와 그 상태·카드 초안 (ERD source_link). place.source_link_id가 이 테이블을 가리켜요.
+ * 이 행이 곧 분석 작업 큐예요. 작업자가 임대(lease_until)를 잡고 시도 횟수(attempts)를 올린 뒤 분석해요.
+ */
 @Entity
-@Table(name = "source_link")
+@Table(name = "source_link", indexes = @Index(name = "idx_source_link_queue", columnList = "status, next_attempt_at"))
 public class SourceLink extends BaseTimeEntity {
+
+    public static final Duration LEGACY_LEASE = Duration.ofMinutes(3);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,6 +59,15 @@ public class SourceLink extends BaseTimeEntity {
     @Column(name = "draft_json", columnDefinition = "TEXT")
     private String draftJson;
 
+    @Column(name = "attempts", nullable = false)
+    private int attempts;
+
+    @Column(name = "lease_until")
+    private LocalDateTime leaseUntil;
+
+    @Column(name = "next_attempt_at")
+    private LocalDateTime nextAttemptAt;
+
     protected SourceLink() {
     }
 
@@ -64,11 +82,34 @@ public class SourceLink extends BaseTimeEntity {
         return new SourceLink(source, url, platform);
     }
 
-    public void markAnalyzing() {
-        if (status != AnalysisStatus.PENDING) {
-            throw new IllegalStateException("대기 중인 링크만 분석을 시작할 수 있어요.");
+    /** 대기 중이거나 임대가 끝난 분석 중 링크를 이번 작업자가 가져가요. 시도 횟수가 이번 작업의 번호예요. */
+    public int startAttempt(LocalDateTime leaseUntil) {
+        if (status != AnalysisStatus.PENDING && status != AnalysisStatus.ANALYZING) {
+            throw new IllegalStateException("끝난 링크는 다시 분석할 수 없어요.");
         }
         status = AnalysisStatus.ANALYZING;
+        attempts++;
+        this.leaseUntil = leaseUntil;
+        nextAttemptAt = null;
+        return attempts;
+    }
+
+    /** 다음 시도 시각까지 대기로 돌려요. 서버 종료로 내려놓을 때는 지금 시각을 넘겨 바로 다시 가져가게 해요. */
+    public void returnToQueue(LocalDateTime nextAttemptAt) {
+        if (status != AnalysisStatus.ANALYZING) {
+            throw new IllegalStateException("분석 중인 링크만 대기로 돌릴 수 있어요.");
+        }
+        status = AnalysisStatus.PENDING;
+        leaseUntil = null;
+        this.nextAttemptAt = nextAttemptAt;
+    }
+
+    /** 임대가 없으면 이전 버전 서버가 시작한 분석이에요. 마지막 갱신 3분 뒤를 만료로 봐요(006 SQL과 같은 규칙). */
+    public boolean isLeaseExpired(LocalDateTime now) {
+        if (leaseUntil != null) {
+            return !now.isBefore(leaseUntil);
+        }
+        return getUpdatedAt() != null && !now.isBefore(getUpdatedAt().plus(LEGACY_LEASE));
     }
 
     public void markDone(String draftJson) {
@@ -81,6 +122,8 @@ public class SourceLink extends BaseTimeEntity {
         this.draftJson = draftJson;
         failCode = null;
         failMessage = null;
+        leaseUntil = null;
+        nextAttemptAt = null;
         status = AnalysisStatus.DONE;
     }
 
@@ -91,6 +134,8 @@ public class SourceLink extends BaseTimeEntity {
         failCode = errorCode.name();
         failMessage = errorCode.getMessage();
         draftJson = null;
+        leaseUntil = null;
+        nextAttemptAt = null;
         status = AnalysisStatus.FAILED;
     }
 
@@ -124,5 +169,17 @@ public class SourceLink extends BaseTimeEntity {
 
     public String getDraftJson() {
         return draftJson;
+    }
+
+    public int getAttempts() {
+        return attempts;
+    }
+
+    public LocalDateTime getLeaseUntil() {
+        return leaseUntil;
+    }
+
+    public LocalDateTime getNextAttemptAt() {
+        return nextAttemptAt;
     }
 }
