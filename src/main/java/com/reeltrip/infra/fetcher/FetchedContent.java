@@ -10,7 +10,12 @@ import com.reeltrip.domain.source.entity.Platform;
 public record FetchedContent(
         Platform platform,   // YOUTUBE, INSTAGRAM, NAVER_BLOG, ETC
         String url,
-        String text,         // 본문·캡션. 유튜브는 null (Gemini가 영상을 직접 읽음)
-        String thumbnailUrl  // 장소 사진을 못 찾았을 때 대신 쓸 사진
+        String text,         // 본문·캡션. 유튜브는 제목·설명란·태그 정리본(키가 없거나 못 받으면 null, Gemini가 영상을 직접 읽음)
+        String thumbnailUrl, // 장소 사진을 못 찾았을 때 대신 쓸 사진
+        Integer videoDurationSec // 유튜브 영상 길이(초). 모르면 null, 그 밖 플랫폼은 항상 null
 ) {
+
+    public FetchedContent(Platform platform, String url, String text, String thumbnailUrl) {
+        this(platform, url, text, thumbnailUrl, null);
+    }
 }

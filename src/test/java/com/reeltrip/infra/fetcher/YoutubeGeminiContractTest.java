@@ -32,7 +32,7 @@ class YoutubeGeminiContractTest {
         var metadata = mock(YoutubeOembedClient.class);
         when(metadata.fetch("abcDEF12345")).thenReturn(Optional.empty());
         var urls = new SourceUrlClassifier();
-        var fetcher = new SourceContentFetcher(urls, List.of(new YoutubeContentFetcher(urls, metadata)));
+        var fetcher = new SourceContentFetcher(urls, List.of(new YoutubeContentFetcher(urls, metadata, new YoutubeDataClient(new ObjectMapper(), ""))));
         var mapper = new ObjectMapper();
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();

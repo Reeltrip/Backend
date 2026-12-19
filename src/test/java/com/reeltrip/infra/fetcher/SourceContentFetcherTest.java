@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.reeltrip.domain.source.entity.Platform;
 import com.reeltrip.global.exception.BusinessException;
 import com.reeltrip.global.exception.ErrorCode;
@@ -23,7 +24,8 @@ class SourceContentFetcherTest {
     private final SourceUrlClassifier classifier = new SourceUrlClassifier();
     private final YoutubeOembedClient metadata = mock(YoutubeOembedClient.class);
     private final SourceContentFetcher fetcher = new SourceContentFetcher(classifier,
-            List.of(new YoutubeContentFetcher(classifier, metadata)));
+            List.of(new YoutubeContentFetcher(classifier, metadata,
+                    new YoutubeDataClient(new ObjectMapper(), ""))));
 
     @BeforeEach
     void setUp() {

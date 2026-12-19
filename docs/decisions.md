@@ -4,6 +4,16 @@
 - 출처: 11/1·11/6 회의록, Figma 디자인(11/10), API 명세서·ERD·역할 분담(11/10~11/12).
 - "FE 합의 필요"로 표시한 것은 지금 형태로 만들되, PR 본문 "정한 것"에 적습니다.
 
+## 2026-12-20 유튜브 장소 추출 개선: 제목·설명란, 긴 영상 fps, 분석 캐시 (사용자 요청, BE 1 파일 포함)
+
+- 주인 결정(추천 1). 계획·근거·비용은 [plan-youtube-extraction.md](plan-youtube-extraction.md)에 있어요. 인스타·블로그는 그대로예요.
+- 제목·설명란: YouTube Data API `videos.list`(part=snippet,contentDetails, 1단위)로 제목·설명란·태그·길이를 받아 영상과 같이 Gemini에 넘겨요. 키는 새 환경 변수 `YOUTUBE_API_KEY`. 키가 없거나 실패·빈 응답이면 지금과 똑같이 영상만 넘겨요. 설명란은 URL·이메일·멘션만 지우고 2,000자에서 자르고, 광고·협찬 판단은 프롬프트에 맡겨요.
+- fps: 3분 넘는 영상만 초당 0.5장, 3분 이하·길이를 모르면 지금처럼 1장(요청에 fps를 넣지 않음). 설정 `GEMINI_VIDEO_SHORT_FPS`·`GEMINI_VIDEO_LONG_FPS`·`GEMINI_VIDEO_LONG_MIN_SEC`.
+- 캐시: 새 테이블 `youtube_extraction_cache`. 같은 영상 ID + 같은 Gemini 요청(모델·프롬프트·제목·설명란·fps)이면 Gemini를 다시 부르지 않아요. 30일 만료, 카드 0장은 저장 안 함, 회원·원본 주소·설명란 원문은 저장 안 함. 끄는 법 `YOUTUBE_EXTRACTION_CACHE_ENABLED=false`.
+- DB: [sql/007-youtube-extraction-cache.sql](sql/007-youtube-extraction-cache.sql)을 작업 큐 SQL 006 다음, 배포 전에 수동 적용해요(prod validate). API 형식 변경 없음.
+- BE 1 소유 `infra/fetcher`(`YoutubeContentFetcher`, `FetchedContent` 주석·필드 추가)를 고치고 `YoutubeVideoId`·`YoutubeDataClient`·`YoutubeMetadataText`를 더했어요. BE 1 검토가 필요해요.
+- 확인 필요: 키 발급·Secret 연결(주인), YouTube 개발자 정책 III.E.4의 "API Data로 새 데이터를 만들지 않는다" 조항 해석, Data API 헤더 키 인증과 generateContent의 `videoMetadata.fps`는 로컬 실제 호출 1회로 확인.
+
 ## 2026-11-19 #97 계획 도시와 카드 도시를 행정 단위 끝말 없이 비교 (테스트 흐름에서 발견)
 
 - 문제: 계획 도시는 FE 도시 검색 결과("오사카시"), 링크 분석 카드 도시는 AI가 뽑은 이름("오사카")이라 글자 그대로 비교하면 달라요. 운영에서 카드 26장을 저장한 뒤 "오사카시" 계획으로 AI 초안을 만들면 400 `AI_DRAFT_NO_PLACES`였어요.
