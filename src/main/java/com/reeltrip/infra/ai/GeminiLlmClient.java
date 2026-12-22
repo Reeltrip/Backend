@@ -1,8 +1,5 @@
 package com.reeltrip.infra.ai;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -19,10 +16,12 @@ import com.reeltrip.domain.source.entity.Platform;
 import com.reeltrip.global.exception.BusinessException;
 import com.reeltrip.global.exception.ErrorCode;
 import com.reeltrip.infra.fetcher.FetchedContent;
+import com.reeltrip.infra.fetcher.YoutubeVideoId;
 
 /**
  * Gemini generateContent로 링크 내용 → 카드 초안 (S1-2 분석, S2-1 생성 결과).
- * 유튜브는 영상 주소를 file_data로 넘겨 Gemini가 영상을 직접 보게 하고, 그 밖은 BE 1이 가져온 본문을 넘겨요.
+ * 유튜브는 영상 주소를 file_data로 넘겨 Gemini가 영상을 직접 보게 하고, 제목·설명란(content.text)이 있으면 같이 넘겨요.
+ * 긴 영상은 초당 프레임 수를 줄여요(VideoFrameRate). 그 밖은 BE 1이 가져온 본문을 넘겨요.
  * 형식이 깨진 응답만 한 번 다시 호출하고, 시간 초과·4xx·5xx는 바로 AI_EXTRACTION_FAILED예요.
  */
 public class GeminiLlmClient implements LlmClient {
@@ -32,25 +31,34 @@ public class GeminiLlmClient implements LlmClient {
     private static final int MAX_ATTEMPTS = 2;
 
     private static final Logger log = LoggerFactory.getLogger(GeminiLlmClient.class);
-    // 쇼츠·짧은 주소를 Gemini 문서 예시와 같은 watch?v= 모양으로 바꿔요.
-    private static final Pattern YOUTUBE_ID = Pattern.compile(
-            "^https?://(?:www\\.|m\\.)?(?:youtube\\.com/shorts/|youtu\\.be/)([A-Za-z0-9_-]{6,})");
 
     private final RestClient restClient;
     private final String model;
     private final ObjectMapper objectMapper;
     private final ExtractionPrompt prompt;
     private final ExtractionResponseParser parser;
+    private final VideoFrameRate frameRate;
+
+    public GeminiLlmClient(RestClient.Builder builder, String apiKey, String model, ObjectMapper objectMapper,
+            ExtractionPrompt prompt) {
+        this(builder, apiKey, model, objectMapper, prompt, VideoFrameRate.DEFAULT);
+    }
 
     /** builder에는 시간 제한이 걸린 요청 팩토리를 미리 넣어서 넘겨요 (GeminiConfig). 테스트는 가짜 서버를 묶어 넘겨요. */
     public GeminiLlmClient(RestClient.Builder builder, String apiKey, String model, ObjectMapper objectMapper,
-            ExtractionPrompt prompt) {
+            ExtractionPrompt prompt, VideoFrameRate frameRate) {
         // 키는 주소가 아니라 헤더로 보내서 접속 기록에 남지 않게 해요.
         this.restClient = builder.baseUrl(BASE_URL).defaultHeader(API_KEY_HEADER, apiKey).build();
         this.model = model;
         this.objectMapper = objectMapper;
         this.prompt = prompt;
         this.parser = new ExtractionResponseParser(objectMapper);
+        this.frameRate = frameRate;
+    }
+
+    /** 모델·프롬프트·영상 주소·제목·설명란·fps가 모두 담긴 값. 유튜브 분석 캐시 키를 만들 때 써요(CachingLlmClient). */
+    String requestFingerprint(FetchedContent content) {
+        return model + "\n" + buildRequestBody(content, content.platform() == Platform.YOUTUBE);
     }
 
     @Override
@@ -104,8 +112,14 @@ public class GeminiLlmClient implements LlmClient {
         userContent.put("role", "user");
         ArrayNode parts = userContent.putArray("parts");
         if (isVideo) {
-            parts.addObject().putObject("file_data").put("file_uri", normalizeYoutubeUrl(content.url()));
-            parts.addObject().put("text", prompt.videoRequest());
+            ObjectNode video = parts.addObject();
+            video.putObject("file_data").put("file_uri", normalizeYoutubeUrl(content.url()));
+            double fps = frameRate.fpsFor(content.videoDurationSec());
+            if (fps != VideoFrameRate.GEMINI_DEFAULT_FPS) {
+                // videoMetadata는 file_data와 같은 part에 둬요(Gemini Part 레퍼런스).
+                video.putObject("videoMetadata").put("fps", fps);
+            }
+            parts.addObject().put("text", prompt.videoRequest(content.text()));
         } else {
             parts.addObject().put("text", prompt.textRequest(content));
         }
@@ -140,9 +154,9 @@ public class GeminiLlmClient implements LlmClient {
         return text.toString();
     }
 
+    /** 쇼츠·짧은 주소를 Gemini 문서 예시와 같은 watch?v= 모양으로 바꿔요. 수집기·캐시와 같은 규칙(YoutubeVideoId) */
     static String normalizeYoutubeUrl(String url) {
-        Matcher matcher = YOUTUBE_ID.matcher(url.strip());
-        return matcher.find() ? "https://www.youtube.com/watch?v=" + matcher.group(1) : url.strip();
+        return YoutubeVideoId.find(url.strip()).map(id -> "https://www.youtube.com/watch?v=" + id).orElse(url.strip());
     }
 
     private static boolean isBlank(String value) {

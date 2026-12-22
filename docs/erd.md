@@ -200,6 +200,15 @@ erDiagram
         varchar role "OWNER, EDITOR, VIEWER"
         datetime created_at "참여 일시"
     }
+
+    youtube_extraction_cache {
+        bigint youtube_extraction_cache_id PK "캐시 ID"
+        varchar video_id "유튜브 영상 ID (대소문자 구분)"
+        char input_hash "Gemini 요청 SHA-256"
+        text result_json "city + 카드 초안"
+        datetime created_at "저장 일시"
+        datetime expires_at "만료 일시 (30일)"
+    }
 ```
 
 ## 테이블과 엔티티
@@ -222,6 +231,7 @@ erDiagram
 | `plan_node` | `PlanNode` | 확정한 노드와 순서 | S4-5 |
 | `plan_alternative` | `PlanAlternative` | 플랜B. 대신할 노드와 대신 갈 카드 | S4-5c-3 |
 | `plan_member` | `PlanMember` | 소유자·편집·읽기 멤버 | S4-8, 공유 규칙 |
+| `youtube_extraction_cache` | `YoutubeExtractionCache` | 유튜브 영상 분석 결과 캐시. 다른 테이블과 관계 없음, 회원 정보 없음 | S1-2, [plan-youtube-extraction.md](plan-youtube-extraction.md) |
 
 ## 제약·인덱스
 
@@ -236,6 +246,7 @@ erDiagram
 - `plan_node (plan_id, place_id)` 유니크. "같은 장소 카드는 한 계획 안에서 한 번만 확정" 규칙입니다.
 - `plan_node (plan_day_id, order_index)` 인덱스. 그 날의 순서를 통째로 받아 다시 매깁니다.
 - `plan_member (plan_id, user_id)` 유니크.
+- `youtube_extraction_cache (video_id, input_hash)` 유니크. 같은 영상을 동시에 저장하면 덮어써요(`ON DUPLICATE KEY UPDATE`). `expires_at` 인덱스로 만료 행을 지워요. `video_id`는 `utf8mb4_bin`.
 - `plan_alternative`는 대신할 노드가 지워지면 함께 지웁니다(`ON DELETE CASCADE` 또는 서비스에서 처리).
 
 ## 서버에서 검사할 규칙

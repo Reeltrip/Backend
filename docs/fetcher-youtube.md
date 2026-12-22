@@ -11,7 +11,9 @@ ExtractionResult result = llmClient.extractCards(content);
 
 SourceContentFetcher는 플랫폼을 판별하고 등록된 ContentFetcher로 넘겨요. #18에서는 YoutubeContentFetcher를 등록했고, 후속 #19에서 [네이버·일반 웹 수집기](fetcher-web.md)를 추가해요. 인스타 수집은 #20 범위이며 수집기가 없으면 SOURCE_FETCH_FAILED예요.
 
-유튜브는 원본 url(쿼리·타임스탬프 포함), text=null, 가능한 thumbnailUrl을 반환해요. 자막·설명글·영상 파일을 내려받지 않아요. 기존 GeminiLlmClient가 영상을 입력받고, 카드에 original sourceUrl과 sourceTimestampSec를 채워요. 기존 구현의 쇼츠·단축 URL→watch URL 변환은 그대로 사용해요.
+유튜브는 원본 url(쿼리·타임스탬프 포함), text=null, 가능한 thumbnailUrl을 반환해요. 자막·설명글·영상 파일을 내려받지 않아요.
+
+> 2026-12-20 변경: `YOUTUBE_API_KEY`가 있으면 `YoutubeDataClient`가 videos.list로 제목·설명란·태그·길이를 받아 text(정리본)와 videoDurationSec에 넣어요. oEmbed와 동시에 부르고 최대 3초, 실패·빈 응답·키 없음이면 아래 설명대로 text=null이에요. 영상 ID 규칙은 `YoutubeVideoId` 하나로 모았어요. 자세한 내용은 [plan-youtube-extraction.md](plan-youtube-extraction.md). 기존 GeminiLlmClient가 영상을 입력받고, 카드에 original sourceUrl과 sourceTimestampSec를 채워요. 기존 구현의 쇼츠·단축 URL→watch URL 변환은 그대로 사용해요.
 
 oEmbed의 제목은 내부 Metadata로 읽을 수 있지만 FetchedContent에 새 필드를 추가하거나 제목을 본문으로 쓰지 않아요. source.title 생성은 #23의 도시별 집계 범위예요.
 

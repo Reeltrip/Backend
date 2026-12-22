@@ -1,11 +1,10 @@
 package com.reeltrip.infra.fetcher;
 
-import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
-import java.util.regex.Pattern;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.reeltrip.domain.source.entity.Platform;
@@ -13,13 +12,15 @@ import com.reeltrip.domain.source.entity.Platform;
 @Component
 public class YoutubeContentFetcher implements ContentFetcher {
 
-    private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private final SourceUrlClassifier urls;
     private final YoutubeOembedClient metadata;
+    private final YoutubeDataClient details;
 
-    public YoutubeContentFetcher(SourceUrlClassifier urls, YoutubeOembedClient metadata) {
+    @Autowired
+    public YoutubeContentFetcher(SourceUrlClassifier urls, YoutubeOembedClient metadata, YoutubeDataClient details) {
         this.urls = urls;
         this.metadata = metadata;
+        this.details = details;
     }
 
     @Override
@@ -32,38 +33,32 @@ public class YoutubeContentFetcher implements ContentFetcher {
         if (urls.classify(url) != Platform.YOUTUBE) {
             throw SourceUrlClassifier.failed();
         }
-        String id = videoId(SourceUrlClassifier.parse(url));
-        String thumbnail = metadata.fetch(id).map(YoutubeOembedClient.Metadata::thumbnailUrl).orElse(null);
-        // 자막·제목을 본문으로 바꾸지 않아요. 기존 Gemini가 영상 자체를 읽어요.
-        return new FetchedContent(Platform.YOUTUBE, url, null, thumbnail);
+        String id = YoutubeVideoId.parse(url);
+        // 제목·설명란 조회(최대 3초)를 oEmbed와 동시에 시작해 지연을 늘리지 않아요.
+        CompletableFuture<Optional<YoutubeDataClient.Details>> pending = details.fetch(id);
+        String thumbnail;
+        try {
+            thumbnail = metadata.fetch(id).map(YoutubeOembedClient.Metadata::thumbnailUrl).orElse(null);
+        } catch (RuntimeException e) {
+            // 비공개·삭제 영상은 oEmbed가 실패로 판정해요. 제목·설명란 결과는 기다리지 않아요.
+            pending.cancel(true);
+            throw e;
+        }
+        var found = await(pending);
+        // 자막은 뽑지 않아요. Gemini가 영상 자체를 읽고, 제목·설명란은 장소 이름 단서로만 같이 넘겨요.
+        return new FetchedContent(Platform.YOUTUBE, url, found.map(YoutubeMetadataText::build).orElse(null), thumbnail,
+                found.map(YoutubeDataClient.Details::durationSec).orElse(null));
     }
 
-    private static String videoId(URI uri) {
-        String path = uri.getRawPath();
-        String id = null;
-        String host = uri.getHost().toLowerCase(Locale.ROOT);
-        if ((host.equals("youtu.be") || host.equals("www.youtu.be")) && path.length() > 1) {
-            id = path.substring(1).replaceFirst("/$", "");
-        } else if (path.startsWith("/shorts/")) {
-            id = path.substring("/shorts/".length()).replaceFirst("/$", "");
-        } else if (path.equals("/watch") && uri.getRawQuery() != null) {
-            try {
-                for (String parameter : uri.getRawQuery().split("&")) {
-                    String[] parts = parameter.split("=", 2);
-                    if (URLDecoder.decode(parts[0], StandardCharsets.UTF_8).equals("v")) {
-                        if (id != null || parts.length != 2) {
-                            throw SourceUrlClassifier.failed();
-                        }
-                        id = URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
-                    }
-                }
-            } catch (IllegalArgumentException e) {
-                throw SourceUrlClassifier.failed();
-            }
-        }
-        if (id == null || !VIDEO_ID.matcher(id).matches()) {
+    private static Optional<YoutubeDataClient.Details> await(CompletableFuture<Optional<YoutubeDataClient.Details>> pending) {
+        try {
+            return pending.get();
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            Thread.currentThread().interrupt();
             throw SourceUrlClassifier.failed();
+        } catch (ExecutionException | RuntimeException e) {
+            return Optional.empty();
         }
-        return id;
     }
 }
