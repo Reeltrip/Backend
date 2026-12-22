@@ -49,6 +49,7 @@
 | `MAIL_SEND_FAILED` | 메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요. (제안) | S0-1b |
 | `INVALID_RESET_TOKEN` | 링크가 올바르지 않거나 이미 사용됐어요. (제안) | 비밀번호 재설정 |
 | `RESET_TOKEN_EXPIRED` | 링크 유효시간이 지났어요. 비밀번호 찾기를 다시 해 주세요. (제안) | 비밀번호 재설정 |
+| `PASSWORD_RESET_TOO_FREQUENT` | 요청이 많아요. 잠시 후 다시 시도해 주세요. (제안, 429) | 비밀번호 찾기 (같은 IP 분당 5회 초과) |
 | `INVALID_INPUT` | 입력한 내용을 다시 확인해 주세요. (제안) | 공통 |
 | `INVALID_LOGIN` | 이메일 또는 비밀번호를 확인해주세요 | S0-1a |
 | `SOURCE_FETCH_FAILED` | 링크가 비공개이거나 지원하지 않는 형식일 수 있어요. | S1-3 |
@@ -242,7 +243,9 @@ API는 BE 1이 15개, BE 2가 17개입니다(11/13에 S4-2 AI 초안 추가). �
 { "email": "traveler@email.com" }
 ```
 
-`200` 빈 본문. 가입 여부·60초 내 재요청·SMTP 실패·대기열 포화와 관계없이 같은 응답입니다. 이메일 형식이 아니면 `400 INVALID_INPUT`.
+`200` 빈 본문. 가입 여부·60초 내 재요청·SMTP 실패와 관계없이 같은 응답입니다. 이메일 형식이 아니면 `400 INVALID_INPUT`. 같은 IP에서 1분에 5번을 넘으면 `429 PASSWORD_RESET_TOO_FREQUENT`(가입 여부와 무관).
+
+2026-11-28 DB 작업 큐: 200 전에 요청을 `password_reset_request`에 저장(커밋)하고 작업자가 보내요. 재시작해도 요청을 잃지 않아요.
 
 2026-11-16: 별도 작업 큐에 먼저 접수해 계정 조회·메일 발송 시간 차이가 응답에 드러나지 않게 해요. 링크는 기존 `SHARE_BASE_URL`의 `/password-reset?token=`을 쓰고 prod에서는 공개 HTTPS FE 주소만 허용해요. 구현·오류·검증은 [password-reset.md](password-reset.md)에 있어요.
 

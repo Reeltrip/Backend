@@ -106,6 +106,21 @@ class PasswordResetApiTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }
 
+    @Test @DisplayName("같은 IP는 1분에 5번까지 접수하고 6번째는 429이며, 앞에 끼워 넣은 X-Forwarded-For 값으로는 피하지 못한다.")
+    void limitsRequestsPerIp() throws Exception {
+        // given: Cloud Run·Caddy가 오른쪽 끝에 붙인 값이 실제 클라이언트예요
+        String client="203.0.113.7";
+        // when / then
+        for (int request=0; request<5; request++) {
+            resetFrom("198.51.100." + request + ", " + client).andExpect(status().isOk());
+        }
+        resetFrom("198.51.100.99, " + client).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("PASSWORD_RESET_TOO_FREQUENT"));
+        resetFrom("203.0.113.8").andExpect(status().isOk());
+        time(NOW.plusSeconds(60));
+        resetFrom(client).andExpect(status().isOk());
+    }
+
     @Test @DisplayName("60초 안에는 추가 발송하지 않고 경계 뒤 새 링크만 유효하다.")
     void cooldownAndReplacement() throws Exception {
         // given
@@ -135,7 +150,7 @@ class PasswordResetApiTest {
         assertThat(resets.findByTokenHash(PasswordResetToken.hashToken(raw)).orElseThrow().isUsed()).isFalse();
     }
 
-    @Test @DisplayName("SMTP 실패는 이전 링크 폐기와 새 토큰 저장을 되돌려 곧바로 재요청할 수 있다.")
+    @Test @DisplayName("SMTP 실패는 새 토큰만 지우고 이전 링크를 살려 곧바로 재요청할 수 있다.")
     void mailFailureRollsBack() {
         // given
         service.request(user.getEmail()); String original=delivered.get(user.getEmail());
@@ -168,6 +183,11 @@ class PasswordResetApiTest {
         verifyError(raw, "INVALID_RESET_TOKEN");
         if (!raw.isBlank()) { assertThat(output.getAll()).doesNotContain(raw); }
         assertThat(new PasswordResetConfirmRequest(raw, NEXT).toString()).doesNotContain(NEXT);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions resetFrom(String forwardedFor) throws Exception {
+        return mvc.perform(post("/auth/password-reset").header("X-Forwarded-For", forwardedFor).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\""+UUID.randomUUID()+"@example.test\"}"));
     }
 
     private void verifyError(String raw,String code) throws Exception {

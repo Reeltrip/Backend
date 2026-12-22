@@ -1,0 +1,47 @@
+name: Deploy production to VM (draft)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.VM_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: asia-northeast3
+      AR_REPOSITORY: ${{ vars.AR_REPOSITORY }}
+      VM_NAME: ${{ vars.VM_NAME }}
+      VM_ZONE: ${{ vars.VM_ZONE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test before acquiring cloud credentials
+        run: docker build --platform linux/amd64 --tag wayvi-release .
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Push image and update the VM by digest
+        shell: bash
+        run: |
+          registry="$GCP_REGION-docker.pkg.dev"
+          image="$registry/$GCP_PROJECT_ID/$AR_REPOSITORY/backend:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gcloud auth configure-docker "$registry" --quiet
+          docker tag wayvi-release "$image"
+          docker push "$image"
+          digest=$(gcloud artifacts docker images describe "$image" --project="$GCP_PROJECT_ID" --format='value(image_summary.digest)')
+          [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+          gcloud compute ssh "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$VM_ZONE" \
+            --tunnel-through-iap --ssh-key-expire-after=10m --quiet \
+            --command="sudo -n /opt/wayvi/scripts/vm/deploy.sh $digest"

@@ -33,6 +33,8 @@ public enum ErrorCode {
     MAIL_SEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요."),
     INVALID_RESET_TOKEN(HttpStatus.BAD_REQUEST, "링크가 올바르지 않거나 이미 사용됐어요."),
     RESET_TOKEN_EXPIRED(HttpStatus.BAD_REQUEST, "링크 유효시간이 지났어요. 비밀번호 찾기를 다시 해 주세요."),
+    // 같은 IP에서 1분에 5번 넘게 재설정 메일을 요청할 때
+    PASSWORD_RESET_TOO_FREQUENT(HttpStatus.TOO_MANY_REQUESTS, "요청이 많아요. 잠시 후 다시 시도해 주세요."), // (제안)
     INVALID_LOGIN(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호를 확인해주세요"),
     // 링크별 실패 이유로 GET /sources/{sourceId}에 담겨 내려가요.
     SOURCE_FETCH_FAILED(HttpStatus.BAD_REQUEST, "링크가 비공개이거나 지원하지 않는 형식일 수 있어요."),

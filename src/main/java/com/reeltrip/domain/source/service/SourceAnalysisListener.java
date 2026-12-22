@@ -11,6 +11,7 @@ import com.reeltrip.domain.source.event.SourceAnalysisRequested;
 public class SourceAnalysisListener {
     private final SourceAnalysisRunner runner;
     public SourceAnalysisListener(SourceAnalysisRunner runner) { this.runner=runner; }
+    // 링크는 이미 커밋돼 DB 큐에 있어요. 깨우기를 놓쳐도 30초 폴링이 집어요.
     @TransactionalEventListener(phase=TransactionPhase.AFTER_COMMIT)
-    public void accepted(SourceAnalysisRequested event) { runner.start(event.sourceId()); }
+    public void accepted(SourceAnalysisRequested event) { runner.wake(); }
 }

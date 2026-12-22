@@ -49,6 +49,22 @@ class SafeWebClientTest {
     }
 
     @Test
+    @DisplayName("링크 서버의 5xx는 다시 시도할 수 있는 예외로, 404는 일반 수집 실패로 구분한다.")
+    void separatesServerErrorFromNotFound() throws Exception {
+        // given
+        URI broken = URI.create("https://travel.example/busy");
+        URI missing = URI.create("https://travel.example/missing");
+        when(transport.exchange(eq(broken), any(), any())).thenReturn(new PinnedHttpTransport.Response(503,
+                Map.of("content-type", "text/html"), new byte[0]));
+        when(transport.exchange(eq(missing), any(), any())).thenReturn(new PinnedHttpTransport.Response(404,
+                Map.of("content-type", "text/html"), new byte[0]));
+        // when / then
+        assertThatThrownBy(() -> client.fetch(broken, deadline())).isInstanceOf(UpstreamServerErrorException.class);
+        assertThatThrownBy(() -> client.fetch(missing, deadline())).isInstanceOf(IOException.class)
+                .isNotInstanceOf(UpstreamServerErrorException.class);
+    }
+
+    @Test
     @DisplayName("내부 주소로 리디렉션되면 첫 공개 요청 이후 더 접속하지 않는다.")
     void rejectsPrivateRedirect() throws Exception {
         // given

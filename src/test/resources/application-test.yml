@@ -13,6 +13,11 @@ spring:
 app:
   analysis:
     enabled: false
+    # 같은 H2를 여러 테스트 컨텍스트가 같이 써요. 켜진 작업자가 다른 테스트의 링크를 주기적으로 집지 않게 길게 둬요.
+    poll-interval: PT1H
+  auth:
+    password-reset:
+      poll-interval: PT1H
   images:
     # 테스트에서는 외부 사진을 내려받거나 저장소에 올리지 않아요.
     archive-external: false
