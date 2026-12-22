@@ -1,0 +1,12 @@
+[Unit]
+Description=Wayvi MySQL backup to Cloud Storage
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# BACKUP_BUCKET=버킷 이름 한 줄
+EnvironmentFile=/etc/wayvi/backup.env
+ExecStart=/opt/wayvi/scripts/vm/backup-mysql.sh
+SyslogIdentifier=wayvi-backup
+TimeoutStartSec=30min

@@ -1,6 +1,48 @@
+# e2-small(2GB) 한 대에 앱과 MySQL을 같이 띄워요. 자세한 절차는 docs/deployment-vm.md에 있어요.
 services:
+  mysql:
+    image: mysql:8.4
+    # 2GB VM에 맞춰 메모리를 줄였어요. 버퍼 풀 128M + 연결 20개 기준이에요.
+    command:
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF
+      - --max-connections=20
+      - --temptable-max-ram=32M
+      - --innodb-log-buffer-size=8M
+      - --table-open-cache=256
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    # 비밀번호(MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD)는 이 파일에만 있어요. backend는 읽지 않아요.
+    env_file:
+      - path: /etc/wayvi/mysql.env
+        format: raw
+    # 처음 빈 데이터 폴더로 뜰 때만 이 DB와 앱 계정을 만들어요.
+    environment:
+      MYSQL_DATABASE: reeltrip
+      MYSQL_USER: reeltrip
+      TZ: Asia/Seoul
+    volumes:
+      - /var/lib/wayvi/mysql:/var/lib/mysql
+    # 첫 초기화 때 임시 서버는 TCP를 열지 않아서, TCP로 확인해야 초기화가 끝난 뒤에 healthy가 돼요.
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 120s
+    mem_limit: 384m
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging:
+      driver: journald
+      options:
+        tag: wayvi-mysql
+
   backend:
     image: ${WAYVI_IMAGE:?WAYVI_IMAGE is required}
+    depends_on:
+      mysql:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
     env_file:
@@ -11,8 +53,13 @@ services:
     environment:
       PORT: "8080"
       SERVER_ADDRESS: 0.0.0.0
-    mem_limit: 1g
-    memswap_limit: 1g
+      # compose 네트워크 안에서는 서비스 이름(mysql)으로 붙어요.
+      DB_URL: jdbc:mysql://mysql:3306/reeltrip?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      DB_USERNAME: reeltrip
+      SERVER_TOMCAT_THREADS_MAX: "40"
+      JAVA_TOOL_OPTIONS: -Xmx448m -XX:MaxMetaspaceSize=192m -XX:+ExitOnOutOfMemoryError
+    mem_limit: 768m
+    memswap_limit: 768m
     stop_grace_period: 60s
     restart: unless-stopped
     logging:
