@@ -68,7 +68,7 @@ install -d -m 0700 -o root -g root /var/lib/wayvi/backups
 [[ -f /etc/wayvi/runtime.env ]] || install -m 0600 "$repo_root/deploy/vm/runtime.env.example" /etc/wayvi/runtime.env
 
 # 6. Caddy 설정
-sed -e "s/REPLACE_STATIC_IP/$static_ip/" -e "s/REPLACE_ACME_EMAIL/$acme_email/" \
+sed -e "s/REPLACE_STATIC_IP/$static_ip/g" -e "s/REPLACE_ACME_EMAIL/$acme_email/g" \
   "$repo_root/deploy/vm/Caddyfile" > /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl reload-or-restart caddy
