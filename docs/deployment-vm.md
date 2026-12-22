@@ -1,5 +1,7 @@
 # VM 한 대 배포 (앱 + MySQL)
 
+GCP 리소스를 만드는 명령은 [gcp-setup-b.md](gcp-setup-b.md)에 있어요.
+
 e2-small(2GB) GCE VM 하나에 앱 컨테이너와 MySQL 8.4 컨테이너를 같이 띄워요. Cloud SQL은 쓰지 않아요. 앞단은 호스트의 Caddy가 고정 IP로 HTTPS를 받아 `127.0.0.1:8080`으로 넘겨요.
 
 이 문서의 스크립트는 VM 안에서만 실행해요. 고정 IP, 방화벽(80·443), 백업 버킷, Secret, 서비스 계정 권한 같은 GCP 리소스는 만들지 않아요. 미리 준비돼 있어야 해요.
@@ -52,13 +54,18 @@ sudo /opt/wayvi/scripts/vm/fetch-secrets.sh PROJECT_ID \
 ## 처음 설정
 
 1. VM에 레포를 `/opt/wayvi`로 받아요. systemd 유닛과 배포 워크플로가 이 경로를 써요.
-2. `sudo /opt/wayvi/scripts/vm/bootstrap.sh 고정IP ACME알림이메일` (Debian 12)
+2. `sudo /opt/wayvi/scripts/vm/bootstrap.sh 고정IP ACME알림이메일` (Debian 13 trixie)
    - 스왑 1.5GB(`/swapfile`), `vm.swappiness=10`
    - Docker(공식 apt 저장소, compose 플러그인), Caddy(공식 apt 저장소), Ops Agent(journald 로그 수집 설정 포함)
    - `/etc/wayvi`(0700), `/var/lib/wayvi/mysql`(uid 999, 0700), `/var/lib/wayvi/backups`(0700)
    - `/etc/caddy/Caddyfile`에 IP·이메일을 넣고 `caddy validate` 후 다시 읽어요
    - 백업 systemd 유닛 설치(켜지는 않아요)
-3. `/etc/wayvi/runtime.env`의 `REPLACE_` 값(FE 주소, 사진 버킷)을 채워요.
+   - root의 Docker가 Artifact Registry(`asia-northeast3-docker.pkg.dev`)에서 받을 수 있게 `gcloud auth configure-docker` 실행
+3. `/etc/wayvi/runtime.env`의 `REPLACE_` 값(FE 주소, 사진 버킷)을 채우고, `deploy.sh`가 읽는 이미지 경로를 적어요.
+
+```sh
+printf 'asia-northeast3-docker.pkg.dev/%s/wayvi/backend\n' PROJECT_ID | sudo tee /etc/wayvi/image-repository >/dev/null
+```
 4. `fetch-secrets.sh` (위 사용법)
 5. `sudo /opt/wayvi/scripts/vm/init-mysql.sh` — 아래 "빈 DB 초기화"
 6. 백업 켜기:

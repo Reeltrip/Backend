@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 새 VM(Debian 12)에서 한 번 실행해요. 레포는 /opt/wayvi에 받아 둔 상태여야 해요.
+# 새 VM(Debian 13 trixie)에서 한 번 실행해요. 레포는 /opt/wayvi에 받아 둔 상태여야 해요.
 # 여러 번 실행해도 이미 된 단계는 그대로 둬요. GCP 리소스(방화벽·버킷·Secret)는 만들지 않아요.
 set -euo pipefail
 umask 022
@@ -15,7 +15,7 @@ acme_email=$2
 repo_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 [[ $repo_root == /opt/wayvi ]] || fail '레포를 /opt/wayvi에 두고 실행해 주세요(systemd 유닛·배포 워크플로가 이 경로를 써요).'
 source /etc/os-release
-[[ $ID == debian ]] || fail 'Debian 12 기준 스크립트예요.'
+[[ $ID == debian && $VERSION_ID == 13 ]] || fail 'Debian 13(trixie) 기준 스크립트예요.'
 
 # 1. 스왑 1.5GB, swappiness 10: 메모리가 잠깐 넘칠 때 OOM 대신 스왑으로 버티되 평소에는 거의 쓰지 않게 해요.
 if ! grep -qx /swapfile < <(swapon --show=NAME --noheadings); then
@@ -28,7 +28,7 @@ sysctl --quiet --load /etc/sysctl.d/90-wayvi.conf
 
 # 2. Docker (공식 apt 저장소, compose 플러그인 포함)
 apt-get update
-apt-get install -y ca-certificates curl gnupg jq debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -y ca-certificates curl gnupg jq debian-keyring debian-archive-keyring
 install -d -m 0755 /etc/apt/keyrings
 if [[ ! -f /etc/apt/keyrings/docker.asc ]]; then
   curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
@@ -46,6 +46,8 @@ curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/a
 apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin caddy
 systemctl enable --now docker
+# deploy.sh가 root로 Artifact Registry에서 이미지를 받아요. VM 서비스 계정으로 로그인해요(Debian 13 이미지에 gcloud가 있어요).
+gcloud auth configure-docker asia-northeast3-docker.pkg.dev --quiet
 
 # 4. Ops Agent: 메모리 지표와 journald 로그(백업 실패·OOM)를 Cloud Monitoring/Logging으로 보내요.
 if ! dpkg -s google-cloud-ops-agent >/dev/null 2>&1; then
