@@ -48,6 +48,13 @@ wait_for_health() {
 
 # 새 이미지와 복구에 쓸 이미지가 준비된 뒤 컨테이너를 교체해요.
 compose "$digest" config --quiet
+# 앱만 바꾸고 MySQL은 건드리지 않아요. MySQL은 init-mysql.sh로 먼저 띄워 둬요.
+mysql_container=$(compose "$digest" ps -q mysql)
+[[ -n $mysql_container && $(docker inspect --format '{{.State.Health.Status}}' "$mysql_container") == healthy ]] ||
+  fail 'MySQL이 healthy가 아니에요. init-mysql.sh로 먼저 띄워 주세요.'
+# bootstrap.sh가 root에 Artifact Registry 인증을 걸어 둬야 받을 수 있어요.
+jq -e '.credHelpers["asia-northeast3-docker.pkg.dev"] == "gcloud"' /root/.docker/config.json >/dev/null 2>&1 ||
+  fail '/root/.docker/config.json에 Artifact Registry 인증이 없어요. bootstrap.sh를 sudo로 다시 실행해 주세요.'
 docker pull "$repository@$digest"
 if [[ -n $current ]] && ! docker image inspect "$repository@$current" >/dev/null 2>&1; then
   docker pull "$repository@$current"
@@ -61,7 +68,7 @@ finish() {
   trap '' INT TERM HUP
   if [[ $restore == true && -f $pending ]]; then
     if [[ -n $current ]]; then
-      if compose "$current" up -d --no-build --pull never && wait_for_health; then
+      if compose "$current" up -d --no-deps --no-build --pull never backend && wait_for_health; then
         printf '%s\n' '배포 실패 후 직전 정상 이미지를 복구했어요.' >&2
       else
         printf '%s\n' '배포와 복구 모두 실패했어요. VM에서 컨테이너 상태를 확인해 주세요.' >&2
@@ -83,7 +90,7 @@ if [[ $digest != "$current" ]]; then
 fi
 printf '%s\n%s\n' "$digest" "$previous" > "$pending"
 restore=true
-compose "$digest" up -d --no-build --pull never
+compose "$digest" up -d --no-deps --no-build --pull never backend
 wait_for_health || fail '새 컨테이너의 상태가 UP이 아니에요.'
 mv -f -- "$pending" "$state_file"
 restore=false
