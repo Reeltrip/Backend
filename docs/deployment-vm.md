@@ -116,6 +116,8 @@ journalctl -t wayvi-backup -n 5
 sudo /opt/wayvi/scripts/vm/restore-mysql.sh gs://백업버킷/mysql/reeltrip-YYYYMMDDTHHMMSSZ.sql.gz --yes
 ```
 
+VM 서비스 계정은 백업 버킷에 쓰기만 할 수 있어요. 복구하는 동안만 읽기 권한(`roles/storage.objectViewer`)을 주고 끝나면 빼요([gcp-setup-b.md](gcp-setup-b.md) 9단계).
+
 순서는 이래요. **지금 DB 내용은 지워져요.**
 
 1. 내려받기 (`gcloud storage cp`, 로컬 파일 경로도 받아요)
