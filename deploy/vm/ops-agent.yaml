@@ -1,0 +1,10 @@
+# Debian 12에는 rsyslog가 없어서 journald를 직접 읽어요. 백업 실패·OOM 로그 알림이 이 로그를 봐요.
+# 지표(메모리 등)는 Ops Agent 기본 설정 그대로 보내요.
+logging:
+  receivers:
+    wayvi_journald:
+      type: systemd_journald
+  service:
+    pipelines:
+      wayvi:
+        receivers: [wayvi_journald]
