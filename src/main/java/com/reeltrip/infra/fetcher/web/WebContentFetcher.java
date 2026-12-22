@@ -38,7 +38,7 @@ public class WebContentFetcher implements ContentFetcher {
             String thumbnail = content.thumbnail() == null ? null : client.thumbnail(content.thumbnail(), page.uri(), deadline);
             return new FetchedContent(Platform.ETC, url, content.text(), thumbnail);
         } catch (IOException | RuntimeException e) {
-            throw new BusinessException(ErrorCode.SOURCE_FETCH_FAILED);
+            throw new BusinessException(ErrorCode.SOURCE_FETCH_FAILED, e);
         }
     }
 }

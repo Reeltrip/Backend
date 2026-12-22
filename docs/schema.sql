@@ -36,6 +36,19 @@ CREATE TABLE `password_reset_token` (
   CONSTRAINT `FK_user_TO_password_reset_token_1` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`)
 ) COMMENT='비밀번호 재설정 토큰';
 
+CREATE TABLE `password_reset_request` (
+  `password_reset_request_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '요청 ID',
+  `email` VARCHAR(255) NULL COMMENT '요청한 이메일 원문 (처리 직후·접수 30분 뒤 NULL)',
+  `status` VARCHAR(20) NOT NULL COMMENT 'PENDING, DONE, FAILED, EXPIRED',
+  `attempts` INT NOT NULL DEFAULT 0 COMMENT '발송 시도 횟수',
+  `lease_until` DATETIME NULL COMMENT '처리 중 작업자의 임대 만료 일시',
+  `next_attempt_at` DATETIME NULL COMMENT '다시 집을 수 있는 일시 (NULL이면 바로)',
+  `requested_at` DATETIME NOT NULL COMMENT '접수 일시',
+  `processed_at` DATETIME NULL COMMENT '처리를 끝낸 일시',
+  PRIMARY KEY (`password_reset_request_id`),
+  INDEX `idx_password_reset_request_queue` (`status`, `requested_at`)
+) COMMENT='비밀번호 재설정 메일 요청 (가입 여부와 관계없이 같은 모양으로 접수)';
+
 CREATE TABLE `refresh_token` (
   `refresh_token_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '토큰 ID',
   `user_id` BIGINT NOT NULL COMMENT '회원 ID',
@@ -81,7 +94,11 @@ CREATE TABLE `source_link` (
   `draft_json` TEXT NULL COMMENT '카드 초안 목록 JSON (보관함 저장 전)',
   `created_at` DATETIME NOT NULL COMMENT '생성 일시',
   `updated_at` DATETIME NOT NULL COMMENT '수정 일시',
+  `attempts` INT NOT NULL DEFAULT 0 COMMENT '분석 시도 횟수 (작업 큐)',
+  `lease_until` DATETIME NULL COMMENT '분석 중 작업자의 임대 만료 일시 (지나면 다른 작업자가 다시 집음)',
+  `next_attempt_at` DATETIME NULL COMMENT '대기 링크를 다시 집을 수 있는 일시 (NULL이면 바로)',
   PRIMARY KEY (`source_link_id`),
+  INDEX `idx_source_link_queue` (`status`, `next_attempt_at`),
   CONSTRAINT `FK_source_TO_source_link_1` FOREIGN KEY (`source_id`) REFERENCES `source` (`source_id`)
 ) COMMENT='분석 링크';
 

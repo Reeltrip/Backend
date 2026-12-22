@@ -194,7 +194,7 @@ class SourceApiTest {
         Source source = source(owner);
         SourceLink link = link(source, URL);
         source.markAnalyzing();
-        link.markAnalyzing();
+        link.startAttempt(null);
         em.flush();
         em.clear();
         // when / then
@@ -252,7 +252,7 @@ class SourceApiTest {
         SourceLink success = link(source, URL);
         SourceLink failed = link(source, "https://www.instagram.com/reel/failed");
         source.markAnalyzing();
-        success.markAnalyzing();
+        success.startAttempt(null);
         success.markDone(CARD);
         failed.markFailed(ErrorCode.SOURCE_FETCH_FAILED);
         source.markDone("후쿠오카 여행");
@@ -362,7 +362,7 @@ class SourceApiTest {
         complete(source, link, "[]");
         // when / then
         assertThatThrownBy(source::markAnalyzing).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(link::markAnalyzing).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> link.startAttempt(null)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> link.markFailed(ErrorCode.SOURCE_FETCH_FAILED)).isInstanceOf(IllegalStateException.class);
     }
 
@@ -391,7 +391,7 @@ class SourceApiTest {
 
     private void complete(Source source, SourceLink link, String json) {
         source.markAnalyzing();
-        link.markAnalyzing();
+        link.startAttempt(null);
         link.markDone(json);
         source.markDone("후쿠오카 여행");
         em.flush();

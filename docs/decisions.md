@@ -4,6 +4,15 @@
 - 출처: 11/1·11/6 회의록, Figma 디자인(11/10), API 명세서·ERD·역할 분담(11/10~11/12).
 - "FE 합의 필요"로 표시한 것은 지금 형태로 만들되, PR 본문 "정한 것"에 적습니다.
 
+## 2026-11-28 메모리 작업 대기열 → MySQL 테이블 큐 (주인 승인, BE 1 파일 포함)
+
+- 문제: 링크 분석·재설정 메일이 메모리 스레드 풀에만 있어서 재배포·재시작 때 진행 중 분석이 실패로 끝나거나 멈추고, 재설정 요청은 사라졌어요(검토 문서 queue-review-2026-11-27).
+- 링크 분석: `source_link`에 `attempts`·`lease_until`·`next_attempt_at`을 더해 그 행을 큐로 써요(새 테이블보다 단순해서: 행이 이미 상태를 갖고 있고 결과·집계도 그 행에 써요). `SKIP LOCKED`로 집고, 임대가 끝난 분석 중 링크도 다시 집고, 최대 3번이에요. 정상 종료로 끊긴 작업은 실패 대신 대기로 되돌려요. 기한 초과·Gemini 429/5xx·연결 실패·수집 중 소켓 오류/시간 초과/5xx는 30초·2분 뒤 다시 시도해요(수집기 3개가 원래 예외를 원인으로 담게 고침). 상세 조회의 "3분 지나면 실패"는 "접수 30분 또는 시도를 다 쓴 채 임대 만료"로 바꿨어요. 자세한 규칙은 [source-analysis.md](source-analysis.md).
+- 재설정 메일: `password_reset_request` 테이블을 새로 만들어 200 전에 접수를 커밋해요. 가입 여부와 관계없이 같은 INSERT 한 번이고, 회원 확인·60초 제한·발송은 작업자가 해요. SMTP는 트랜잭션 밖이에요. 이메일 원문은 처리 직후와 접수 30분 뒤 지우고, 끝낸 행은 하루 뒤 지워요. `POST /auth/password-reset`에 IP별 분당 5회 제한(429 `PASSWORD_RESET_TOO_FREQUENT`, FE 공유 필요)을 넣었어요. 자세한 규칙은 [password-reset.md](password-reset.md).
+- DB 변경: [sql/006-db-job-queue.sql](sql/006-db-job-queue.sql)을 배포 **전에** 수동 적용해요(prod `ddl-auto=validate`). 새 의존성 없음. 메모리 풀(`analysisExecutor`, `passwordResetExecutor`)과 SOURCE_ANALYSIS_BUSY 발생 경로는 없앴어요(코드는 남김).
+- 새 설정은 `ANALYSIS_CONCURRENCY`(기본 2), `PASSWORD_RESET_TRUSTED_PROXY_HOPS`(기본 1), `PASSWORD_RESET_IP_LIMIT_PER_MINUTE`(기본 5)예요.
+- BE 1 검토 대상은 `domain/source/**`, `domain/auth/**`, `global/config/AsyncConfig`, `ErrorCode`의 BE 1 블록과 `infra/fetcher/web`의 `SafeWebClient`·`PublicNetworkPolicy`·`NaverBlogContentFetcher`·`InstagramCaptionFetcher`·`WebContentFetcher`·`UpstreamServerErrorException`이에요.
+
 ## 2026-11-19 #97 계획 도시와 카드 도시를 행정 단위 끝말 없이 비교 (테스트 흐름에서 발견)
 
 - 문제: 계획 도시는 FE 도시 검색 결과("오사카시"), 링크 분석 카드 도시는 AI가 뽑은 이름("오사카")이라 글자 그대로 비교하면 달라요. 운영에서 카드 26장을 저장한 뒤 "오사카시" 계획으로 AI 초안을 만들면 400 `AI_DRAFT_NO_PLACES`였어요.
