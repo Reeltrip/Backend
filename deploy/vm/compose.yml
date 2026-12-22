@@ -1,0 +1,21 @@
+services:
+  backend:
+    image: ${WAYVI_IMAGE:?WAYVI_IMAGE is required}
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - path: /etc/wayvi/runtime.env
+        format: raw
+      - path: /etc/wayvi/secrets.env
+        format: raw
+    environment:
+      PORT: "8080"
+      SERVER_ADDRESS: 0.0.0.0
+    mem_limit: 1g
+    memswap_limit: 1g
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging:
+      driver: journald
+      options:
+        tag: wayvi-backend
