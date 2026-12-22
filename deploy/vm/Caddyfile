@@ -1,3 +1,18 @@
-api.example.com {
+# 도메인 없이 고정 IP로 HTTPS를 열어요. bootstrap.sh가 REPLACE_STATIC_IP·REPLACE_ACME_EMAIL을 바꿔 /etc/caddy/Caddyfile에 써요.
+# Let's Encrypt IP 인증서는 shortlived 프로필(160시간, 약 6일)로만 나와요.
+# https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability
+{
+	email REPLACE_ACME_EMAIL
+	# 기본 1/3이면 남은 기간 약 53시간(2.2일)에 갱신해서 "만료 2.5일 미만" 알림이 매번 울려요. 절반(80시간)에 갱신해요.
+	renewal_window_ratio 0.5
+}
+
+REPLACE_STATIC_IP {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+		}
+	}
 	reverse_proxy 127.0.0.1:8080
 }
