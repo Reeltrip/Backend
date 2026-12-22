@@ -170,7 +170,21 @@ gcloud quotas preferences create --project="$PROJECT_ID" --service=places.google
 
 ## 5. 네트워크와 방화벽 **[운영 영향]**
 
-기본 네트워크(`default`)에는 22번을 전체에 여는 `default-allow-ssh` 규칙이 있어요. 그래서 전용 네트워크를 새로 만들어요.
+2단계에서 compute API를 켜면 `default` 네트워크와 22번을 전체(`0.0.0.0/0`)에 여는 `default-allow-ssh` 규칙이 자동으로 생겨요.
+
+- **VM은 `wayvi-net`에만 만들어요.** `default` 네트워크에는 아무것도 만들지 않고 비워 두거나 지워요.
+- 지우는 명령이에요. `default` 네트워크에 VM이 하나라도 있으면 지워지지 않아요.
+
+```sh
+gcloud compute firewall-rules list --filter='network~/default$' --format='value(name)'   # 보통 default-allow-icmp·internal·rdp·ssh 네 개
+gcloud compute firewall-rules list --filter='network~/default$' --format='value(name)' |
+  xargs -r gcloud compute firewall-rules delete --quiet
+gcloud compute networks delete default --quiet
+```
+
+- 되돌리기: `gcloud compute networks create default --subnet-mode=auto`. 기본 방화벽 규칙은 다시 생기지 않아요. 필요하면 직접 만들어요.
+
+전용 네트워크를 새로 만들어요.
 
 ```sh
 gcloud compute networks create wayvi-net --subnet-mode=custom
@@ -330,6 +344,8 @@ done
 
 키 문자열은 화면에 찍지 않고 바로 Secret에 넣어요. Secret이 이미 있으면 새 버전으로 넣어요.
 
+`api-keys create`는 `--format=none`을 줘도 완료 결과(`keyString` 포함)를 표준 에러로 찍어서 세 줄 모두 `>/dev/null 2>&1`로 버려요. 만들기에 실패하면 오류도 안 보이니, 다음 줄의 `key_name_of`가 비어 `put_key_secret`이 실패하는 것으로 알아요.
+
 ```sh
 # 키 문자열을 Secret에 넣는 공통 함수: 처음이면 create, 있으면 versions add
 put_key_secret() {
@@ -350,7 +366,7 @@ key_name_of() { gcloud services api-keys list --filter="displayName=$1" --format
 
 ```sh
 gcloud services api-keys create --display-name=wayvi-youtube \
-  --api-target=service=youtube.googleapis.com --allowed-ips="$STATIC_IP"
+  --api-target=service=youtube.googleapis.com --allowed-ips="$STATIC_IP" >/dev/null 2>&1
 put_key_secret YOUTUBE_API_KEY "$(key_name_of wayvi-youtube)"
 ```
 
@@ -361,7 +377,7 @@ Secret 이름은 코드가 읽는 환경 변수 이름(`GOOGLE_MAPS_API_KEY`, `G
 ```sh
 gcloud services api-keys create --display-name=wayvi-maps-backend \
   --api-target=service=places.googleapis.com --api-target=service=routes.googleapis.com \
-  --allowed-ips="$STATIC_IP"
+  --allowed-ips="$STATIC_IP" >/dev/null 2>&1
 put_key_secret GOOGLE_MAPS_API_KEY "$(key_name_of wayvi-maps-backend)"
 ```
 
@@ -376,7 +392,7 @@ put_key_secret GOOGLE_MAPS_API_KEY "$(key_name_of wayvi-maps-backend)"
 ```sh
 gcloud services api-keys create --display-name=wayvi-maps-frontend \
   --api-target=service=maps-backend.googleapis.com --api-target=service=places.googleapis.com \
-  --allowed-referrers="http://localhost:5173/*,https://frontdoor-eight-gray.vercel.app/*,https://frontdoor-*.vercel.app/*"
+  --allowed-referrers="http://localhost:5173/*,https://frontdoor-eight-gray.vercel.app/*,https://frontdoor-*.vercel.app/*" >/dev/null 2>&1
 ```
 
 - 이 키는 Secret이 아니라 브라우저에 그대로 나가는 값이에요.
