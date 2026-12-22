@@ -46,8 +46,10 @@ curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/a
 apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin caddy
 systemctl enable --now docker
-# deploy.sh가 root로 Artifact Registry에서 이미지를 받아요. VM 서비스 계정으로 로그인해요(Debian 13 이미지에 gcloud가 있어요).
-gcloud auth configure-docker asia-northeast3-docker.pkg.dev --quiet
+# deploy-vm.yml은 `sudo -n deploy.sh`로 부르고, sudo는 HOME을 /root로 바꿔요. 그래서 docker pull은 root의
+# /root/.docker/config.json을 읽어요. sudo -E 등으로 HOME이 넘어와도 같은 곳에 쓰도록 HOME을 고정해요.
+# 인증은 VM 서비스 계정이에요(Debian 13 이미지에 gcloud와 docker-credential-gcloud가 /usr/bin에 있어요).
+HOME=/root gcloud auth configure-docker asia-northeast3-docker.pkg.dev --quiet
 
 # 4. Ops Agent: 메모리 지표와 journald 로그(백업 실패·OOM)를 Cloud Monitoring/Logging으로 보내요.
 if ! dpkg -s google-cloud-ops-agent >/dev/null 2>&1; then

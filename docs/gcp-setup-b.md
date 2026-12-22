@@ -199,7 +199,7 @@ STATIC_IP=$(gcloud compute addresses describe wayvi-ip --region="$REGION" --form
 ```
 
 - 왜: IP 인증서와 FE의 `VITE_API_BASE_URL`이 이 주소에 묶여요. VM을 다시 만들어도 주소가 그대로여야 해요.
-- 비용: VM에 붙어 있으면 시간당 $0.005(월 약 $3.65)예요. 붙지 않은 채 두면 시간당 $0.01(월 약 $7.30)이에요. 만들고 바로 VM(14단계)까지 진행해요. 출처: [network-pricing](https://docs.cloud.google.com/vpc/network-pricing)
+- 비용: VM에 붙어 있으면 시간당 $0.005(월 약 $3.65)예요. 붙지 않은 채 두면 서울은 시간당 $0.015(월 $10.95)예요. 만들고 바로 VM(14단계)까지 진행해요. 출처: [network-pricing](https://docs.cloud.google.com/vpc/network-pricing)
 - 되돌리기: `gcloud compute addresses delete wayvi-ip --region="$REGION" --quiet` (VM에서 떼거나 VM을 지운 뒤)
 
 ## 7. 서비스 계정 두 개 **[무료]**
@@ -295,7 +295,7 @@ gcloud storage buckets remove-iam-policy-binding "gs://$BACKUP_BUCKET" --member=
 
 - 확인 필요: `gcloud storage cp`가 `objectCreator`만으로 업로드되는지는 첫 백업(18단계)에서 확인해요. 권한 오류가 나면 `wayvi-backup FAILED` 알림으로 알 수 있어요.
 - 비용:
-  - Standard 저장은 GiB·월 약 $0.02예요(가격표 첫 지역 기준, 서울 값은 확인 필요).
+  - Standard 저장은 서울 GiB·월 $0.023예요.
   - 사진·백업 합쳐 수 GiB 이하면 월 $0.1 안쪽이에요. 출처: [storage/pricing](https://cloud.google.com/storage/pricing)
   - 사진을 내려받는 트래픽은 14단계 VM 트래픽과 같은 인터넷 전송 요금이에요.
 - 되돌리기:
@@ -466,8 +466,8 @@ gcloud compute instances create wayvi-vm --zone="$ZONE" \
   - scope는 `cloud-platform`으로 두고, 실제 권한은 서비스 계정 IAM으로 좁혀요.
   - OS Login을 켜서 SSH 권한을 IAM으로 관리해요.
 - 비용:
-  - e2-small: 가격표 페이지에서 숫자를 받지 못했어요. [가격 계산기](https://cloud.google.com/products/calculator)로 서울 값을 확인해 주세요. us-central1 기준 월 약 $12이고, 서울은 그보다 비싸서 월 약 $15로 잡았어요(추정).
-  - pd-balanced 20GB: GiB·월 약 $0.10, 월 약 $2이에요(서울 값은 확인 필요). 출처: [disks-image-pricing](https://cloud.google.com/compute/disks-image-pricing)
+  - e2-small: 서울 월 $15.69예요.
+  - pd-balanced 20GB: 서울 월 $2.60예요. 출처: [disks-image-pricing](https://cloud.google.com/compute/disks-image-pricing)
   - 인터넷 전송(Premium): 한국으로 나가는 트래픽은 GiB당 $0.19예요(첫 1,024GiB 구간). 월 5GiB면 약 $1이에요.
 - 되돌리기: `gcloud compute instances delete wayvi-vm --zone="$ZONE" --quiet` (부트 디스크와 MySQL 데이터도 같이 지워져요. 먼저 18단계 백업을 확인해요)
 
@@ -517,7 +517,7 @@ gcloud compute disks add-resource-policies wayvi-vm --zone="$ZONE" --resource-po
 
 - 왜: VM 디스크 전체를 하루 한 번 떠 둬요. `--start-time`은 UTC라 18:00 UTC는 03:00 KST예요. 04:00 KST의 MySQL 백업과 겹치지 않아요.
   - 실행 중인 MySQL을 그대로 뜨는 스냅샷이라 DB는 "갑자기 꺼진 상태"로 남아요. InnoDB가 다시 맞추긴 하지만, DB 복구는 MySQL 덤프 백업이 기본이에요.
-- 비용: 표준 스냅샷 GiB·월 약 $0.05예요. 증분이라 7개에 수 GiB, 월 $0.5 안쪽이에요.
+- 비용: 서울 표준 스냅샷 GiB·월 $0.064예요. 증분이라 7개 합쳐 약 10GiB로 잡으면 월 약 $0.64예요.
 - 되돌리기:
 
 ```sh
@@ -572,6 +572,11 @@ gh run watch --repo Reeltrip/Backend
 curl -fsS "https://$STATIC_IP/actuator/health"    # {"status":"UP"}
 ```
 
+- Artifact Registry 인증은 root 계정 하나로 맞춰요.
+  - `deploy-vm.yml`은 배포 계정(OS Login 사용자)으로 들어가 `sudo -n deploy.sh`를 실행해요. sudo가 HOME을 `/root`로 바꿔서 `docker pull`은 root의 `/root/.docker/config.json`을 읽어요. Debian 13 sudo 1.9.16에서 확인했어요.
+  - `bootstrap.sh`도 `sudo`(root)로 실행하고, `HOME=/root gcloud auth configure-docker asia-northeast3-docker.pkg.dev`로 같은 파일에 써요.
+  - `bootstrap.sh`를 `sudo` 없이 실행하거나 다른 사용자로 `gcloud auth configure-docker`를 따로 실행하면 그 사용자 파일에만 기록돼요. 그러면 배포 때 인증 오류가 나요.
+  - `deploy.sh`는 받기 전에 이 설정이 있는지 확인하고, 없으면 멈춰요.
 - `bootstrap.sh`를 실행할 때 IP 인증서가 발급돼요. 80·443 방화벽(5단계)과 고정 IP(6단계)가 VM에 붙어 있어야 해요.
 - `deploy-vm.yml`은 `main`에서만 돌아요. PR #105·#107이 `main`에 합쳐진 뒤에 실행해요. `production` 환경 승인이 있으면 승인해요.
 - 첫 백업은 `sudo systemctl start wayvi-backup.service && journalctl -t wayvi-backup -n 5`로 바로 확인해요.
@@ -669,18 +674,22 @@ gcloud beta monitoring channels delete "$CHANNEL" --quiet
 
 ## 월 비용
 
-인프라(Maps 제외, 서울, 추정):
+인프라(Maps 제외, 서울 단가):
 
 | 항목 | 월 |
 | --- | --- |
-| e2-small (확인 필요) | 약 $15 |
-| pd-balanced 20GB | 약 $2 |
-| 고정 IP(사용 중) | $3.65 |
-| 인터넷 전송 5GiB | 약 $1 |
-| 스냅샷 7개 | $0.5 안쪽 |
-| Secret 8개, Artifact Registry, 버킷 두 개 | $0.5 안쪽 |
+| e2-small | $15.69 |
+| pd-balanced 20GB | $2.60 |
+| 고정 IP(사용 중, $0.005 × 730시간) | $3.65 |
+| 인터넷 전송 5GiB(한국행 $0.19/GiB) | $0.95 |
+| 스냅샷 7개(약 10GiB × $0.064) | $0.64 |
+| Secret 8개(무료 6개 초과 2개 × $0.06) | $0.12 |
+| Artifact Registry(약 1GiB, 무료 0.5GiB 초과 × $0.10) | $0.05 |
+| 버킷 두 개(약 1GiB × $0.023) | $0.02 |
 | 업타임·알림·Ops Agent·로그 | 무료 한도 안 |
-| **합계** | **약 $23** (예산의 인프라 몫 $25) |
+| **합계** | **약 $23.72** (예산의 인프라 몫 $25) |
+
+- 인터넷 전송·스냅샷·저장 용량은 사용량 가정이에요. 전송량이 늘면 GiB당 $0.19씩 늘어요.
 
 Maps 하루 상한별 월 최대 과금(31일, 세 할당량이 매일 꽉 찬다고 가정):
 
@@ -713,7 +722,7 @@ Maps 하루 상한별 월 최대 과금(31일, 세 할당량이 매일 꽉 찬�
 4. 스냅샷 일정 떼고 삭제, 남은 스냅샷 삭제 (16)
 5. 배포 계정의 VM 권한과 사용자 지정 역할 삭제 (15)
 6. VM 삭제 (14) — MySQL 데이터가 사라져요
-7. 고정 IP 해제 (6) — VM을 지운 뒤 바로 해요. 붙지 않은 IP는 시간당 $0.01이에요
+7. 고정 IP 해제 (6) — VM을 지운 뒤 바로 해요. 붙지 않은 IP는 시간당 $0.015(월 $10.95)예요
 8. WIF 공급자·풀 삭제 (13)
 9. API 키 세 개 삭제 (11)
 10. Secret 8개 삭제 (10, 11, 12)
