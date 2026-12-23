@@ -3,6 +3,8 @@
 # https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability
 {
 	email REPLACE_ACME_EMAIL
+	# IP로 접속하면 클라이언트가 SNI를 보내지 않아요. 없으면 TLS internal error(alert 80)가 나요.
+	default_sni REPLACE_STATIC_IP
 	# 기본 1/3이면 남은 기간 약 53시간(2.2일)에 갱신해서 "만료 2.5일 미만" 알림이 매번 울려요. 절반(80시간)에 갱신해요.
 	renewal_window_ratio 0.5
 }

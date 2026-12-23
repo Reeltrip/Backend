@@ -292,22 +292,21 @@ cat > /tmp/wayvi-backup-lifecycle.json <<'EOF'
 {"rule": [{"action": {"type": "Delete"}, "condition": {"age": 30}}]}
 EOF
 gcloud storage buckets update "gs://$BACKUP_BUCKET" --lifecycle-file=/tmp/wayvi-backup-lifecycle.json
+# gcloud storage cp는 올리기 전에 대상 객체 확인(get)과 버킷 조회(list)를 해서 objectCreator만으로는 실패해요.
+gcloud iam roles create wayviBackupWriter --project="$PROJECT_ID" --title="Wayvi backup writer" \
+  --permissions=storage.objects.create,storage.objects.get,storage.objects.list --stage=GA
+# 역할을 만든 직후에는 "does not exist in the resource's hierarchy"로 실패할 수 있어요. 1~2분 뒤 다시 실행해요.
 gcloud storage buckets add-iam-policy-binding "gs://$BACKUP_BUCKET" \
-  --member="serviceAccount:$VM_SA" --role=roles/storage.objectCreator
+  --member="serviceAccount:$VM_SA" --role="projects/$PROJECT_ID/roles/wayviBackupWriter"
 ```
 
 - 왜:
   - 사진 버킷: 카드 사진(`POST /images`, 외부 사진 옮기기)을 담아요. `runtime.env`의 `GCS_BUCKET`이에요.
-  - 백업 버킷: 매일 MySQL 덤프를 담아요. VM은 새 백업을 올리기만 하고 지우거나 덮어쓸 수 없어요. VM이 털려도 지난 백업은 남아요.
-- 복구할 때 VM에는 백업 버킷 읽기 권한이 없어요. 복구하는 동안만 읽기 권한을 주고 끝나면 빼요.
-
-```sh
-gcloud storage buckets add-iam-policy-binding "gs://$BACKUP_BUCKET" --member="serviceAccount:$VM_SA" --role=roles/storage.objectViewer
-# restore-mysql.sh 실행 뒤
-gcloud storage buckets remove-iam-policy-binding "gs://$BACKUP_BUCKET" --member="serviceAccount:$VM_SA" --role=roles/storage.objectViewer
-```
-
-- 확인 필요: `gcloud storage cp`가 `objectCreator`만으로 업로드되는지는 첫 백업(18단계)에서 확인해요. 권한 오류가 나면 `wayvi-backup FAILED` 알림으로 알 수 있어요.
+  - 백업 버킷: 매일 MySQL 덤프를 담아요.
+    - VM에는 사용자 지정 역할 `wayviBackupWriter`(`storage.objects.create`·`get`·`list`)만 버킷 단위로 줘요.
+    - `storage.objects.delete`가 없어서 VM은 백업을 지우거나 같은 이름으로 덮어쓸 수 없어요. VM이 털려도 지난 백업은 남아요.
+    - `objects.get`이 있어서 `restore-mysql.sh`가 VM에서 백업을 바로 내려받을 수 있어요. 복구용 권한을 따로 주지 않아요.
+- 2026-12-23 실제 VM에서 확인했어요. `roles/storage.objectCreator`만 주면 `gcloud storage cp`가 올리기 전에 `storage.objects.get`, 이어서 `storage.objects.list`를 요구하며 실패했어요.
 - 비용:
   - Standard 저장은 서울 GiB·월 $0.023예요.
   - 사진·백업 합쳐 수 GiB 이하면 월 $0.1 안쪽이에요. 출처: [storage/pricing](https://cloud.google.com/storage/pricing)
@@ -316,7 +315,10 @@ gcloud storage buckets remove-iam-policy-binding "gs://$BACKUP_BUCKET" --member=
 
 ```sh
 gcloud storage rm --recursive "gs://$PHOTO_BUCKET"    # 카드 사진이 모두 사라져요
+gcloud storage buckets remove-iam-policy-binding "gs://$BACKUP_BUCKET" \
+  --member="serviceAccount:$VM_SA" --role="projects/$PROJECT_ID/roles/wayviBackupWriter"
 gcloud storage rm --recursive "gs://$BACKUP_BUCKET"   # 백업이 모두 사라져요
+gcloud iam roles delete wayviBackupWriter --project="$PROJECT_ID"   # 7일 안에는 undelete 가능
 ```
 
 ## 10. 자동 생성 Secret **[비용 발생]**
@@ -601,7 +603,7 @@ curl -fsS "https://$STATIC_IP/actuator/health"    # {"status":"UP"}
 
 ## 19. 업타임 체크와 알림 다섯 가지 **[무료]**
 
-인증서가 발급된 뒤(18단계)에 만들어요.
+인증서가 발급된 뒤(18단계)에 만들어요. 알림 채널·정책 명령이 `gcloud beta`라서 먼저 `gcloud components install beta --quiet`를 실행해요.
 
 ```sh
 CHANNEL=$(gcloud beta monitoring channels create --display-name="wayvi owner" --type=email \
@@ -742,7 +744,7 @@ Maps 하루 상한별 월 최대 과금(31일, 세 할당량이 매일 꽉 찬�
 8. WIF 공급자·풀 삭제 (13)
 9. API 키 세 개 삭제 (11)
 10. Secret 8개 삭제 (10, 11, 12)
-11. 버킷 두 개 비우고 삭제 (9) — 카드 사진과 백업이 사라져요
+11. 버킷 두 개 비우고 삭제, `wayviBackupWriter` 역할 삭제 (9) — 카드 사진과 백업이 사라져요
 12. Artifact Registry 저장소 삭제 (8)
 13. 서비스 계정 두 개 삭제 (7)
 14. 방화벽·서브넷·네트워크 삭제 (5)

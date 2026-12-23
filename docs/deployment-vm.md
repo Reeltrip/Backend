@@ -108,7 +108,7 @@ journalctl -t wayvi-backup -n 5
 - `gzip -t`와 마지막 줄 `-- Dump completed`를 확인한 뒤에만 파일을 남기고, `gcloud storage cp`로 `gs://$BACKUP_BUCKET/mysql/reeltrip-YYYYMMDDTHHMMSSZ.sql.gz`에 올려요. VM에는 최근 3개만 남겨요.
 - 실패하면 0이 아닌 코드로 끝나고 journald에 `wayvi-backup FAILED (exit N)`를 남겨요(`SyslogIdentifier=wayvi-backup`).
 - 버킷 보존 기간(수명 주기 규칙)은 버킷에서 정해요. 이 스크립트는 버킷의 옛 백업을 지우지 않아요.
-- VM 서비스 계정에 백업 버킷 쓰기 권한이 있어야 해요.
+- VM 서비스 계정에 백업 버킷의 `wayviBackupWriter`(`storage.objects.create`·`get`·`list`)가 있어야 해요. `roles/storage.objectCreator`만으로는 `gcloud storage cp`가 실패해요(올리기 전에 대상 확인 `get`과 버킷 조회 `list`를 해요).
 
 ## 복구
 
@@ -116,7 +116,7 @@ journalctl -t wayvi-backup -n 5
 sudo /opt/wayvi/scripts/vm/restore-mysql.sh gs://백업버킷/mysql/reeltrip-YYYYMMDDTHHMMSSZ.sql.gz --yes
 ```
 
-VM 서비스 계정은 백업 버킷에 쓰기만 할 수 있어요. 복구하는 동안만 읽기 권한(`roles/storage.objectViewer`)을 주고 끝나면 빼요([gcp-setup-b.md](gcp-setup-b.md) 9단계).
+VM 서비스 계정은 백업 버킷에 사용자 지정 역할 `wayviBackupWriter`(`storage.objects.create`·`get`·`list`)를 가져서 VM에서 바로 내려받을 수 있어요. 삭제·덮어쓰기 권한은 없어요([gcp-setup-b.md](gcp-setup-b.md) 9단계).
 
 순서는 이래요. **지금 DB 내용은 지워져요.**
 
