@@ -55,8 +55,10 @@ public class CachingLlmClient implements LlmClient {
         if (cached.isPresent()) {
             return withSourceUrl(cached.get(), content.url());
         }
-        ExtractionResult result = delegate.extractCards(content);
-        if (!result.cards().isEmpty()) {
+        GeminiLlmClient.Extraction extraction = delegate.extract(content);
+        ExtractionResult result = extraction.result();
+        // 영상 입력이 거부돼 제목·설명란만으로 만든 결과는 저장하지 않아요. 다음에 영상을 다시 볼 수 있게요.
+        if (!result.cards().isEmpty() && !extraction.usedTextFallback()) {
             save(videoId.get(), inputHash, result);
         }
         return result;

@@ -29,8 +29,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 
 /**
- * YouTube Data API videos.list(part=snippet,contentDetails, 1단위)로 제목·설명란·태그·길이를 받아요.
+ * YouTube Data API videos.list(part=snippet,contentDetails,status, 1단위)로 제목·설명란·태그·길이·공개 상태를 받아요.
  * 키가 없거나 실패하면 빈 값이고, 링크 분석은 지금처럼 영상만으로 계속해요. 비공개·삭제 판정은 oEmbed가 해요.
+ * 일부 공개(unlisted)는 oEmbed가 통과시키지만 Gemini는 공개 영상만 읽어서, 이 값으로 먼저 걸러요(12-21 COL-03).
  */
 @Component
 public class YoutubeDataClient {
@@ -38,8 +39,8 @@ public class YoutubeDataClient {
     static final String ENDPOINT = "https://www.googleapis.com/youtube/v3/videos";
     static final String API_KEY_HEADER = "X-goog-api-key";
     static final int MAX_BYTES = 64 * 1024;
-    private static final String PARTS = "snippet,contentDetails";
-    private static final String FIELDS = "items(snippet(title,description,tags),contentDetails(duration))";
+    private static final String PARTS = "snippet,contentDetails,status";
+    private static final String FIELDS = "items(snippet(title,description,tags),contentDetails(duration),status(privacyStatus))";
     private static final Logger log = LoggerFactory.getLogger(YoutubeDataClient.class);
 
     private final ObjectMapper mapper;
@@ -120,7 +121,8 @@ public class YoutubeDataClient {
                 }
             }
             return Optional.of(new Details(text(snippet.path("title")), text(snippet.path("description")),
-                    List.copyOf(tags), durationSec(item.path("contentDetails").path("duration"))));
+                    List.copyOf(tags), durationSec(item.path("contentDetails").path("duration")),
+                    text(item.path("status").path("privacyStatus"))));
         } catch (IOException | RuntimeException e) {
             log.warn("YouTube Data API 응답을 읽지 못했어요. error={}", e.getClass().getSimpleName());
             return Optional.empty();
@@ -156,7 +158,16 @@ public class YoutubeDataClient {
         return cause.getClass().getSimpleName();
     }
 
-    /** durationSec이 null이면 길이를 모르는 것 */
-    public record Details(String title, String description, List<String> tags, Integer durationSec) {
+    /** durationSec이 null이면 길이를 모르는 것. privacyStatus는 public·unlisted·private, 모르면 null */
+    public record Details(String title, String description, List<String> tags, Integer durationSec,
+            String privacyStatus) {
+
+        public Details(String title, String description, List<String> tags, Integer durationSec) {
+            this(title, description, tags, durationSec, null);
+        }
+
+        public boolean isUnlisted() {
+            return "unlisted".equals(privacyStatus);
+        }
     }
 }

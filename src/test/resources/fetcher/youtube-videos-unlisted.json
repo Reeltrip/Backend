@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "snippet": {
+        "title": "링크가 있어야 보이는 오사카 영상",
+        "description": "0:42 이치란 라멘",
+        "tags": []
+      },
+      "contentDetails": {
+        "duration": "PT1M"
+      },
+      "status": {
+        "privacyStatus": "unlisted"
+      }
+    }
+  ]
+}

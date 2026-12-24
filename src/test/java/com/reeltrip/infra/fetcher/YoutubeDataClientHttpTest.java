@@ -73,8 +73,10 @@ class YoutubeDataClientHttpTest {
         assertThat(details.get().description()).contains("0:42 이치란 라멘");
         assertThat(details.get().tags()).containsExactly("오사카", "일본여행");
         assertThat(details.get().durationSec()).isEqualTo(8 * 60 + 5);
+        assertThat(details.get().privacyStatus()).isEqualTo("public");
+        assertThat(details.get().isUnlisted()).isFalse();
         URI requested = lastExchange.get().getRequestURI();
-        assertThat(requested.getQuery()).contains("part=snippet,contentDetails", "id=abcDEF12345")
+        assertThat(requested.getQuery()).contains("part=snippet,contentDetails,status", "status(privacyStatus)", "id=abcDEF12345")
                 .doesNotContain(KEY);
         assertThat(lastExchange.get().getRequestHeaders().getFirst(YoutubeDataClient.API_KEY_HEADER)).isEqualTo(KEY);
     }

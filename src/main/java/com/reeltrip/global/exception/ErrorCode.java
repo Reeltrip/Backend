@@ -57,6 +57,8 @@ public enum ErrorCode {
     INVALID_PLAN_PLACE(HttpStatus.BAD_REQUEST, "계획에 넣을 수 없는 카드예요."), // (제안)
     // LlmClient가 던져요. 링크별 실패 이유로 GET /sources/{sourceId}에 담겨 내려가요.
     AI_EXTRACTION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "링크에서 여행 정보를 찾지 못했어요."), // (제안)
+    // 12-21 COL-03. 일부 공개 유튜브 영상은 Gemini가 읽지 못해 분석 전에 막아요. 링크별 실패 이유로 내려가요.
+    SOURCE_UNLISTED(HttpStatus.BAD_REQUEST, "일부 공개 영상은 분석할 수 없어요"),
     // S4-2 AI 초안. LLM 호출·응답이 실패했을 때
     AI_DRAFT_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "AI 초안을 만들지 못했어요. 직접 계획을 짜 주세요."), // (제안)
     // S4-2 AI 초안. 보관함에 계획 도시의 장소 카드가 없을 때
