@@ -153,7 +153,11 @@ public class OpenApiConfig {
                     "보관함에서 계획 도시의 장소 카드를 모아 AI가 숙소와 일자별 동선을 채워요. "
                             + "기존 동선·플랜B는 덮어쓰고, 10초 안팎 걸려요. 요청 본문은 없어요. (S4-2)"),
             op("POST /plans/{planId}/share-links", "공유 링크 만들기",
-                    "읽기 전용(READ_ONLY) 또는 함께 편집(EDIT) 링크를 켜요. OWNER만 할 수 있어요. (S4-8)"));
+                    "읽기 전용(READ_ONLY) 또는 함께 편집(EDIT) 링크를 켜요. OWNER만 할 수 있어요. "
+                            + "종류를 바꾸면 이미 들어온 멤버 역할도 바로 바뀌어요. (S4-8)"),
+            op("DELETE /plans/{planId}/share-links", "공유 끄기",
+                    "공유를 끄고 함께하던 멤버를 빼요. 204를 줘요. 꺼진 링크로 들어오면 404 SHARE_LINK_DISABLED예요. "
+                            + "다시 켜면 같은 주소가 열려요. OWNER만 할 수 있어요. (S4-8)"));
 
     /** 주소·쿼리 값 이름 → 설명 */
     private static final Map<String, String> PARAMETERS = Map.ofEntries(
