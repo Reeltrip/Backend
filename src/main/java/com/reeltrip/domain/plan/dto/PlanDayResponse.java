@@ -1,5 +1,6 @@
 package com.reeltrip.domain.plan.dto;
 
+import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -26,7 +27,8 @@ public record PlanDayResponse(
         PlanStatus planStatus
 ) {
 
-    public static PlanDayResponse of(PlanDay day, PlanStatus planStatus) {
+    /** now: 30일 지난 Google 좌표를 null로 내리는 기준 시각 (12-24 STO-05) */
+    public static PlanDayResponse of(PlanDay day, PlanStatus planStatus, LocalDateTime now) {
         return new PlanDayResponse(
                 day.getPlanDayId(),
                 day.getDayNumber(),
@@ -35,7 +37,7 @@ public record PlanDayResponse(
                 day.getAreas().stream().map(PlanAreasResponse.Area::from).toList(),
                 day.getNodes().stream()
                         .sorted(Comparator.comparingInt(PlanNode::getOrderIndex))
-                        .map(Node::from)
+                        .map(node -> Node.from(node, now))
                         .toList(),
                 planStatus);
     }
@@ -54,7 +56,7 @@ public record PlanDayResponse(
             String googlePlaceId
     ) {
 
-        public static Node from(PlanNode node) {
+        public static Node from(PlanNode node, LocalDateTime now) {
             Place place = node.getPlace();
             return new Node(
                     node.getPlanNodeId(),
@@ -62,8 +64,8 @@ public record PlanDayResponse(
                     place.getPlaceId(),
                     place.getCategory(),
                     place.getName(),
-                    toDouble(place.getLatitude()),
-                    toDouble(place.getLongitude()),
+                    toDouble(place.freshLatitude(now)),
+                    toDouble(place.freshLongitude(now)),
                     place.getImageUrl(),
                     node.getAlternatives().stream().map(Alternative::from).toList(),
                     place.getGooglePlaceId());

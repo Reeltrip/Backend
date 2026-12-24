@@ -1,5 +1,7 @@
 # 장소 보강 준비 (#22)
 
+> **2026-12-24 STO-05로 바뀌었어요.** 분석 보강은 Text Search IDs Only(`places.id`, 무료)로 장소 ID를 찾고 Place Details Essentials(`id,location,movedPlaceId`)로 좌표만 받아요. 주소·영업시간·리뷰 수·가격은 받지도 저장하지도 않아요. 좌표는 받은 시각(`place.coordinates_fetched_at`)과 함께 두고, `PlaceCoordinateRefresher`가 10분마다 27일 지난 좌표를 다시 받고 30일 지난 좌표를 지워요. 근거와 규칙은 [decisions.md](decisions.md) 12-24 항목이에요. 아래는 그 전 기록이에요.
+
 2026-11-16 BE 2 결정으로 기본값을 다시 **true**로 두었어요(데모데이 11/22까지). 꺼 두면 링크 분석 장소 카드에 주소·좌표가 없어 저장·AI 초안·경로로 이어지지 않기 때문이에요. 다만 현재 구현에는 저장 기한·만료 삭제·표시 정책 검증이 없어요. [공식 정책](https://developers.google.com/maps/documentation/places/web-service/policies)은 place ID의 저장과 일부 좌표의 제한된 임시 캐시를 구분하며, 이 예외가 주소·리뷰 수·영업시간의 무기한 저장을 모두 허용한다고 가정하지 않아요. 그래서 데모 뒤 BE 1과 정책을 다시 정하고, 문제가 확인되면 MAPS_PERSIST_ENRICHMENT=false로 꺼요. (11/14 false → 11/15 BE 2 true → 11/16 BE 1 false → 11/16 BE 2 true, [decisions.md](decisions.md))
 
 링크 수집·LLM 초안 생성은 계속되고, 주소·좌표 등 비어 있는 필드를 사용자가 확인해 채워 저장해요. 필수가 빠진 AI 카드는 기존 POST /places의 skipped로 남아요. 기존 보관함 데이터를 삭제하지 않아요. 영업시간 100자·주소 255자 제한과 허용된 보강 코드는 유지해요. Places 사진의 Cloud Storage 영구 복사는 구현하지 않았어요.

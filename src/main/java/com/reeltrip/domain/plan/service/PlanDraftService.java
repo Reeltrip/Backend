@@ -1,5 +1,7 @@
 package com.reeltrip.domain.plan.service;
 
+import java.time.LocalDateTime;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,16 +53,18 @@ public class PlanDraftService {
     private final PlanDraftClient planDraftClient;
     private final TransactionTemplate transactionTemplate;
     private final EntityManager entityManager;
+    private final Clock clock;
 
     public PlanDraftService(PlanAccessService planAccessService, PlanRepository planRepository,
                             PlaceRepository placeRepository, PlanDraftClient planDraftClient,
-                            TransactionTemplate transactionTemplate, EntityManager entityManager) {
+                            TransactionTemplate transactionTemplate, EntityManager entityManager, Clock clock) {
         this.planAccessService = planAccessService;
         this.planRepository = planRepository;
         this.placeRepository = placeRepository;
         this.planDraftClient = planDraftClient;
         this.transactionTemplate = transactionTemplate;
         this.entityManager = entityManager;
+        this.clock = clock;
     }
 
     /**
@@ -78,20 +82,21 @@ public class PlanDraftService {
         // 사용자가 미리 정한(예약한) 숙소가 있으면 그 숙소만 숙소 후보로 넘기고, 다른 숙소 카드는 빼요.
         List<Place> chosenStays = plan.getStays().stream().map(PlanStay::getPlace).toList();
         boolean hasChosenStays = !chosenStays.isEmpty();
+        LocalDateTime now = LocalDateTime.now(clock);
         List<PlanDraftRequest.Candidate> candidates = new ArrayList<>(placeRepository
                 .findAllInSameCity(plan.getUser().getUserId(), plan.getCity(), PLACE_CATEGORIES)
                 .stream()
-                .filter(place -> place.getLatitude() != null && place.getLongitude() != null)
+                .filter(place -> place.hasFreshCoordinates(now)) // 30일 지난 Google 좌표는 쓰지 않아요 (12-24 STO-05)
                 .filter(place -> !hasChosenStays || place.getCategory() != Category.STAY)
                 .sorted(Comparator.comparing(Place::getPlaceId).reversed())
                 .limit(MAX_CANDIDATES)
-                .map(PlanDraftService::toCandidate)
+                .map(place -> toCandidate(place, now))
                 .toList());
         boolean hasNodeCandidate = candidates.stream().anyMatch(c -> c.category() != Category.STAY);
         if (!hasNodeCandidate) {
             throw new BusinessException(ErrorCode.AI_DRAFT_NO_PLACES);
         }
-        chosenStays.stream().map(PlanDraftService::toCandidate).forEach(candidates::add);
+        chosenStays.stream().map(place -> toCandidate(place, now)).forEach(candidates::add);
         List<Long> fixedStayPlaceIds = chosenStays.stream().map(Place::getPlaceId).toList();
         return new PlanDraftRequest(plan.getCity(), plan.getDays().size(), candidates, fixedStayPlaceIds);
     }
@@ -142,12 +147,12 @@ public class PlanDraftService {
 
         List<Place> tips = placeRepository.findAllInSameCity(
                 plan.getUser().getUserId(), plan.getCity(), TIP_CATEGORIES);
-        return PlanDetailResponse.of(plan, access.role(), tips);
+        return PlanDetailResponse.of(plan, access.role(), tips, LocalDateTime.now(clock));
     }
 
-    private static PlanDraftRequest.Candidate toCandidate(Place place) {
+    private static PlanDraftRequest.Candidate toCandidate(Place place, LocalDateTime now) {
         return new PlanDraftRequest.Candidate(place.getPlaceId(), place.getCategory(), place.getName(),
-                toDouble(place.getLatitude()), toDouble(place.getLongitude()), place.getKeyPointContents());
+                toDouble(place.freshLatitude(now)), toDouble(place.freshLongitude(now)), place.getKeyPointContents());
     }
 
     private static Double toDouble(BigDecimal value) {

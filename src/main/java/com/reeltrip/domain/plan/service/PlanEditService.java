@@ -1,5 +1,7 @@
 package com.reeltrip.domain.plan.service;
 
+import java.time.LocalDateTime;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -53,13 +55,15 @@ public class PlanEditService {
     private final PlanDayRepository planDayRepository;
     private final PlaceRepository placeRepository;
     private final EntityManager entityManager;
+    private final Clock clock;
 
     public PlanEditService(PlanAccessService planAccessService, PlanDayRepository planDayRepository,
-                           PlaceRepository placeRepository, EntityManager entityManager) {
+                           PlaceRepository placeRepository, EntityManager entityManager, Clock clock) {
         this.planAccessService = planAccessService;
         this.planDayRepository = planDayRepository;
         this.placeRepository = placeRepository;
         this.entityManager = entityManager;
+        this.clock = clock;
     }
 
     /** S4-3 숙소 선택. 통째로 바꾸고, 빈 목록이면 숙소 없음 */
@@ -93,7 +97,7 @@ public class PlanEditService {
             }
         }
         entityManager.flush();
-        return PlanStaysResponse.from(plan.getStays());
+        return PlanStaysResponse.from(plan.getStays(), LocalDateTime.now(clock));
     }
 
     /** S4-4 구역 선택. 그 날의 구역을 통째로 바꿔요 */
@@ -132,7 +136,7 @@ public class PlanEditService {
         day.changeCompleted(request.isCompleted());
         PlanStatus status = refreshStatus(plan);
         entityManager.flush();
-        return PlanDayResponse.of(day, status);
+        return PlanDayResponse.of(day, status, LocalDateTime.now(clock));
     }
 
     /**

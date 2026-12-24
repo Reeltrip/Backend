@@ -1,0 +1,78 @@
+package com.reeltrip.infra.map;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import java.io.IOException;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.reeltrip.infra.http.BoundedHttp;
+
+/** 12-24 STO-05 Place Details·Text Search IDs Only 호출. 실제 Google 대신 저장해 둔 응답 JSON이에요. */
+class GooglePlaceDetailsClientTest {
+    private final BoundedHttp http=mock(BoundedHttp.class);
+
+    @Test @DisplayName("좌표 갱신은 id·location·movedPlaceId만 요청해 Essentials SKU로 부르고, 키는 헤더에만 넣는다.")
+    void locationUsesEssentialsFieldMask() throws Exception {
+        // given
+        var ok=response(200,"{\"id\":\"ChIJnow\",\"location\":{\"latitude\":34.69,\"longitude\":135.50}}");
+        when(http.send(any(),anyInt(),any())).thenReturn(ok);
+        // when
+        var location=new GooglePlaceDetailsClient(http,new ObjectMapper(),"test-key").findLocation("ChIJold");
+        // then
+        assertThat(location).isEqualTo(PlaceLocation.found("ChIJnow",34.69,135.50));
+        var request=ArgumentCaptor.forClass(HttpRequest.class); verify(http).send(request.capture(),anyInt(),any());
+        assertThat(request.getValue().uri().toString()).isEqualTo("https://places.googleapis.com/v1/places/ChIJold?languageCode=ko");
+        assertThat(request.getValue().headers().firstValue("X-Goog-FieldMask")).contains("id,location,movedPlaceId");
+        assertThat(request.getValue().headers().firstValue("X-Goog-Api-Key")).contains("test-key");
+        assertThat(request.getValue().uri().toString()).doesNotContain("test-key");
+    }
+
+    @Test @DisplayName("옮긴 가게는 새 ID를, 낡은 ID(404)는 NOT_FOUND를 돌려주고, 400·5xx·이상한 좌표는 일시 오류로 둔다.")
+    void movedNotFoundAndErrors() throws Exception {
+        // given / when / then
+        { var r=response(200,"{\"id\":\"ChIJold\",\"movedPlaceId\":\"ChIJnew\"}"); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThat(client().findLocation("ChIJold")).isEqualTo(PlaceLocation.moved("ChIJnew"));
+        { var r=response(404,"{}"); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThat(client().findLocation("ChIJold")).isEqualTo(PlaceLocation.notFound());
+        { var r=response(400,"{}"); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThatThrownBy(()->client().findLocation("ChIJold")).isInstanceOf(IOException.class);
+        { var r=response(503,"{}"); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThatThrownBy(()->client().findLocation("ChIJold")).isInstanceOf(IOException.class);
+        { var r=response(200,"{\"id\":\"ChIJold\",\"location\":{\"latitude\":120,\"longitude\":1}}"); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThatThrownBy(()->client().findLocation("ChIJold")).isInstanceOf(IOException.class);
+    }
+
+    @Test @DisplayName("키가 없거나 장소 ID 형식이 이상하면 Google을 부르지 않는다.")
+    void failsClosedBeforeCalling() {
+        assertThatThrownBy(()->new GooglePlaceDetailsClient(http,new ObjectMapper(),"").findLocation("ChIJabc")).isInstanceOf(IOException.class);
+        assertThatThrownBy(()->client().findLocation("a/../b")).isInstanceOf(IOException.class);
+        verifyNoInteractions(http);
+    }
+
+    @Test @DisplayName("분석 보강의 장소 검색은 places.id만 요청해 무료 IDs Only SKU로 부르고 형식이 맞는 ID만 돌려준다.")
+    void searchIdsUsesIdOnlyMask() throws Exception {
+        // given
+        { var r=response(200,"{\"places\":[{\"id\":\"ChIJa\"},{\"id\":\"bad/id\"},{\"id\":\"ChIJb\"}]}"); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        // when
+        var ids=new GooglePlacesClient(http,new ObjectMapper(),"test-key").searchIds("이치란 후쿠오카");
+        // then
+        assertThat(ids).containsExactly("ChIJa","ChIJb");
+        var request=ArgumentCaptor.forClass(HttpRequest.class); verify(http).send(request.capture(),anyInt(),any());
+        assertThat(request.getValue().headers().firstValue("X-Goog-FieldMask")).contains("places.id");
+    }
+
+    private GooglePlaceDetailsClient client() { return new GooglePlaceDetailsClient(http,new ObjectMapper(),"k"); }
+
+    @SuppressWarnings("unchecked")
+    private static HttpResponse<byte[]> response(int status,String body) {
+        var response=mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(status);
+        when(response.body()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
+        return response;
+    }
+}

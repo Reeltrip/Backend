@@ -1,5 +1,6 @@
 package com.reeltrip.domain.plan.service;
 
+import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -225,7 +226,7 @@ public class PlanService {
     private PlanDetailResponse toDetail(Plan plan, PlanRole role) {
         List<Place> tips = placeRepository.findAllInSameCity(
                 plan.getUser().getUserId(), plan.getCity(), TIP_CATEGORIES);
-        return PlanDetailResponse.of(plan, role, tips);
+        return PlanDetailResponse.of(plan, role, tips, LocalDateTime.now(clock));
     }
 
     private void validatePeriod(LocalDate startDate, LocalDate endDate) {

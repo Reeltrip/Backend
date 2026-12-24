@@ -15,6 +15,7 @@ import com.reeltrip.infra.http.BoundedHttp;
 
 @Component
 public class GooglePlacesClient implements PlacesClient {
+    static final String ID_ONLY_FIELD_MASK="places.id";
     private final BoundedHttp http;
     private final ObjectMapper mapper;
     private final String key;
@@ -57,6 +58,30 @@ public class GooglePlacesClient implements PlacesClient {
             if(places.size()==20) { break; }
         }
         return List.copyOf(places);
+    }
+
+    /**
+     * 장소 ID만 받아요 (12-24 STO-05). field mask가 places.id뿐이라 Text Search Essentials (IDs Only) SKU(무료)예요.
+     * 주소·영업시간 같은 Google 값은 저장할 수 없어서 아예 받지 않아요.
+     */
+    @Override public List<String> searchIds(String query) throws IOException {
+        if(key.isBlank()) { throw new IOException("장소 검색 설정이 필요해요."); }
+        if(query==null || query.isBlank() || query.length()>200) { throw new IOException("검색어가 잘못됐어요."); }
+        var request=HttpRequest.newBuilder(URI.create("https://places.googleapis.com/v1/places:searchText"))
+                .timeout(Duration.ofSeconds(4)).header("X-Goog-Api-Key",key).header("Content-Type","application/json")
+                .header("X-Goog-FieldMask",ID_ONLY_FIELD_MASK)
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of("textQuery",query,"languageCode","ko","maxResultCount",5))))
+                .build();
+        var response=http.send(request,64*1024,Duration.ofSeconds(5));
+        if(response.statusCode()!=200) { throw new IOException("장소를 검색하지 못했어요."); }
+        var root=mapper.readTree(response.body());
+        if(root==null || !root.isObject() || (root.has("places") && !root.path("places").isArray())) { throw new IOException("장소 응답이 잘못됐어요."); }
+        var ids=new ArrayList<String>();
+        for(var place:root.path("places")) {
+            String id=place.path("id").asText("");
+            if(GooglePlacePhotoClient.PLACE_ID.matcher(id).matches()) { ids.add(id); }
+        }
+        return List.copyOf(ids);
     }
 
     /**

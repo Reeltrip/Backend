@@ -125,8 +125,8 @@ class PlanAccessServiceTest {
     @DisplayName("일자·구역·노드·플랜B·숙소를 붙인 계획을 저장하고 지우면 딸린 행이 모두 같이 지워진다.")
     void entityGraph_saveAndCascadeDelete() {
         // given: 카드 두 장과 일자·노드·플랜B·숙소가 있는 계획
-        Place ramen = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
-        Place other = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
+        Place ramen = placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
+        Place other = placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
         PlanDay day = plan.addDay(1, TestFixtures.date(11, 14));
         day.addArea("하카타", null, null);
         day.addNode(ramen, 0).addAlternative(other);

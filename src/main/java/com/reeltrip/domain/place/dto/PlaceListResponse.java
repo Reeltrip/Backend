@@ -1,5 +1,6 @@
 package com.reeltrip.domain.place.dto;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -38,9 +39,10 @@ public record PlaceListResponse(
             String googlePlaceId
     ) {
 
-        public static Item from(Place place) {
+        /** now: 30일 지난 Google 좌표를 null로 내리는 기준 시각 (12-24 STO-05) */
+        public static Item from(Place place, LocalDateTime now) {
             return new Item(place.getPlaceId(), place.getCategory(), place.getName(), place.getAddress(),
-                    PlaceResponse.toDouble(place.getLatitude()), PlaceResponse.toDouble(place.getLongitude()),
+                    PlaceResponse.toDouble(place.freshLatitude(now)), PlaceResponse.toDouble(place.freshLongitude(now)),
                     place.getImageUrl(), place.getSourceUrl(), CardPlatform.of(place), place.getPriceText(), place.getReviewCount(),
                     place.getOpeningHours(), place.getAccessText(),
                     place.getSubType(), place.getApplicableRegion(), place.getCost(), place.getGooglePlaceId());

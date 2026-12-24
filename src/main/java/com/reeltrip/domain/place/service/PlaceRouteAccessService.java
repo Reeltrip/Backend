@@ -1,5 +1,7 @@
 package com.reeltrip.domain.place.service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.reeltrip.domain.place.repository.PlaceRepository;
@@ -12,7 +14,8 @@ import com.reeltrip.infra.map.RouteEstimate;
 public class PlaceRouteAccessService {
     private final PlaceRepository places;
     private final PlanAccessService plans;
-    public PlaceRouteAccessService(PlaceRepository places,PlanAccessService plans) { this.places=places; this.plans=plans; }
+    private final Clock clock;
+    public PlaceRouteAccessService(PlaceRepository places,PlanAccessService plans,Clock clock) { this.places=places; this.plans=plans; this.clock=clock; }
 
     @Transactional(readOnly=true)
     public RouteEstimate.Point point(Long userId,Long placeId) {
@@ -20,7 +23,8 @@ public class PlaceRouteAccessService {
         if(!place.getUser().getUserId().equals(userId) && !plans.canReadPlace(userId,placeId)) {
             throw new BusinessException(ErrorCode.PLACE_NOT_FOUND);
         }
-        if(!place.getCategory().isPlace() || place.getLatitude()==null || place.getLongitude()==null) {
+        // 30일 지난 Google 좌표로는 경로를 찾지 않아요 (12-24 STO-05)
+        if(!place.getCategory().isPlace() || !place.hasFreshCoordinates(LocalDateTime.now(clock))) {
             throw new BusinessException(ErrorCode.ROUTE_NOT_FOUND);
         }
         double latitude=place.getLatitude().doubleValue(),longitude=place.getLongitude().doubleValue();

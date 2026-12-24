@@ -64,7 +64,7 @@ class AccountDeletionTest {
         myTrashed.moveToTrash(LocalDateTime.now());
         Source source = persist(Source.create(me));
         SourceLink link = persist(SourceLink.create(source, "https://youtu.be/abcDEF12345", Platform.YOUTUBE));
-        persist(Place.create(me, link, TestFixtures.foodContent("분석 카드", "후쿠오카")));
+        persist(com.reeltrip.support.TestFixtures.place(me, link, TestFixtures.foodContent("분석 카드", "후쿠오카")));
 
         // 친구 카드
         Place friendFood = persist(PlanEditFixtures.place(friend, Category.FOOD, "친구 우동"));

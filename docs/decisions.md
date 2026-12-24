@@ -4,6 +4,19 @@
 - 출처: 11/1·11/6 회의록, Figma 디자인(11/10), API 명세서·ERD·역할 분담(11/10~11/12).
 - "FE 합의 필요"로 표시한 것은 지금 형태로 만들되, PR 본문 "정한 것"에 적습니다.
 
+## 2026-12-24 STO-05 Google 장소 값은 장소 ID와 30일 좌표만 저장 (주인 승인 "추천안으로 진행", BE 1 파일 포함)
+
+- 근거(2026-12-24 공식 문서 다시 확인): [Service Specific Terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) 일반 조항 3(place_id 캐시 허용)·§15.3(Places 좌표는 30일까지, 그 뒤 삭제), [Maps Platform 약관](https://cloud.google.com/maps-platform/terms) 3.2.3(a)(b)(그 밖의 Google 값 저장 금지), [Places 정책](https://developers.google.com/maps/documentation/places/web-service/policies)("place ID를 저장하고 사용자가 장소를 볼 때 새로 불러와요"), [Place ID](https://developers.google.com/maps/documentation/places/web-service/place-id)(낡은 ID는 404).
+- **저장:** `google_place_id`(계속), 좌표(받은 시각 `coordinates_fetched_at`과 함께 30일까지). 장소명·핵심 포인트·`accessText`·메모·AI 가격은 AI·사용자 값이라 저장해요. **저장 안 함:** Google 주소·영업시간·리뷰 수·가격·평점·사진 name. `POST /places`는 `googlePlaceId`가 있는 카드의 주소·영업시간과 모든 카드의 리뷰 수를 버려요. `PATCH`로 사용자가 고친 주소·영업시간은 사용자 값이라 저장해요.
+- **분석 보강:** Text Search Enterprise(1,000건당 $35)를 IDs Only(무료) + Place Details Essentials 좌표($5, 월 무료 1만)로 바꿨어요. 11-18 #83의 "Google 가격으로 채우기"는 없앴어요.
+- **검사 규칙 변경:** 장소 카드는 `googlePlaceId`가 있으면 주소·좌표 없이도 저장돼요(만료 초안). 없으면 지금처럼 주소·좌표 필수예요. 위 "서버에서 검사할 규칙"의 장소 카드 필수를 이렇게 바꿔요.
+- **30일 좌표:** `PlaceCoordinateRefresher`가 10분마다 30일 지난 좌표를 지우고(휴지통 카드·`source_link.draft_json` 초안 포함, `PLACES_COORDINATE_PURGE_ENABLED`), 27일 지난 좌표를 다시 받아요(`id,location,movedPlaceId`, Essentials). 대상은 최근 30일 안에 로그인한 회원의 카드와 끝난 지 30일이 안 된 계획의 카드예요. 쉬는 회원 카드는 비용 때문에 갱신하지 않고, 다시 로그인하면 다음 작업이 채워요. ID가 바뀌면 고치고, 옮긴 가게는 새 ID로, 낡은 ID(404)는 이름+도시로 다시 찾아요(IDs Only). 실패는 1시간, 못 찾음은 하루 뒤 다시 해요. 인스턴스별 하루 호출 한도 `PLACES_COORDINATE_REFRESH_DAILY_LIMIT`(기본 2,000). 끄는 법 `PLACES_COORDINATE_REFRESH_ENABLED=false`.
+- **읽을 때도 막음:** 작업이 돌기 전에도 30일 지난 좌표는 목록·상세·계획·경로·AI 초안·분석 초안 응답에서 `null`이고, 반경 필터 DB 조회는 `coordinates_fetched_at >= 지금−30일` 조건으로 빼요. 받은 시각이 없는 좌표는 장소 ID가 없을 때(사용자·관리자 입력)만 써요.
+- **최근 로그인 판정:** BE 1 `refresh_token.expires_at`을 읽기만 해요. 만료는 로그인 시각 + `app.jwt.refresh-token-days`(14)이고 재발급해도 늘지 않아서(`AuthService`), 기준은 `expires_at >= 지금 − 30일 + 14일`(= 지금 − 16일)이에요. 로그아웃하면 토큰 행이 지워져 쉬는 회원으로 봐요.
+- **DB:** [sql/009-place-coordinates-fetched-at.sql](sql/009-place-coordinates-fetched-at.sql)을 008 다음, 배포 전에 수동 적용해요(prod validate). 기존 Google 좌표는 27일 전에 받은 것으로 적어 배포 직후 다시 받아요.
+- **하지 않은 것:** 기존 카드에 이미 저장된 주소·영업시간·리뷰 수·가격과 초안 JSON의 같은 값은 지우지 않아요. 11-16 결정("기존 보관함 데이터는 삭제하지 않음")과 부딪히고 사용자가 고친 값과 구분이 안 돼 되돌릴 수 없어서 주인 결정 대기예요. 계획 도시 좌표(`plan.latitude/longitude`)와 구역 좌표(`plan_day_area`)도 Google 좌표지만 다음 작업이에요(약관 위험 남음). AI 초안이 Google 좌표를 Gemini에 넘기는 일은 약관 3.2.3(c) 해석 여지가 있어 위험으로만 적어 둬요.
+- **고친 BE 1 파일:** `PlaceEnrichmentService`, `SourceService`(30일 지난 초안 좌표 빼기), `SourceLinkRepository`(초안 좌표 정리 쿼리), `SourceDraftCoordinateCleaner`(새 파일), `infra/map`(`PlacesClient.searchIds`, `GooglePlacesClient.searchIds`, 새 `PlaceDetailsClient`·`GooglePlaceDetailsClient`·`PlaceLocation`), `application.yml`. `refresh_token`은 읽기만 해요.
+
 ## 2026-12-24 12-21 기획서 바로 구현 항목 (주인 지시 "바로 만들 수 있는 것부터", BE 1 파일 포함)
 
 - 권보영 님 12-21 기획서·기능명세서·정책정의서 중 충돌·보류 없는 항목만 만들었어요. 브랜치: `feature/1221-card-photo-source`, `feature/1221-youtube-unlisted-fallback`, `feature/1221-source-intake-rules`, `feature/1221-share-controls`, `feature/1221-account-deletion`(모두 `main`에서 따로 땀).
@@ -176,7 +189,7 @@
 
 ## 서버에서 검사할 규칙 (BE 2)
 
-- 장소 카드(`Category.isPlace()`)는 `address`, `latitude`, `longitude`, `imageUrl` 필수. 교통·팁은 `subType`, `applicableRegion` 필수.
+- 장소 카드(`Category.isPlace()`)는 `address`, `latitude`, `longitude`, `imageUrl` 필수. (12-21에 사진, 12-24 STO-05에 `googlePlaceId`가 있는 카드의 주소·좌표 필수를 뺐어요) 교통·팁은 `subType`, `applicableRegion` 필수.
 - `sourceUrl`은 AI가 만든 카드(`sourceLinkId` 있음)만 필수.
 - `keyPoints` 최대 3개, `priceText`·`memo` 50자, 닉네임 1~8자.
 - 교통·팁 카드는 노드·숙소·플랜B에 못 넣음. `plan_stay`에는 `STAY`만.

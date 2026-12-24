@@ -192,7 +192,7 @@ class SourceIntakeRulesTest {
         SourceLink link = links.save(SourceLink.create(source, sourceUrl, Platform.NAVER_BLOG));
         link.startAttempt(LocalDateTime.now().plusMinutes(1));
         link.markDone("[]");
-        Place place = places.save(Place.create(me, link, new PlaceContent(Category.FOOD, "카드", "주소",
+        Place place = places.save(com.reeltrip.support.TestFixtures.place(me, link, new PlaceContent(Category.FOOD, "카드", "주소",
                 new java.math.BigDecimal("34.6"), new java.math.BigDecimal("135.5"), null, "오사카", null, sourceUrl,
                 null, List.of(), null, null, null, null, null, null, null, null, null, null, null, null)));
         if (trashed) {

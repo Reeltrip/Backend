@@ -1,5 +1,7 @@
 package com.reeltrip.domain.source.service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -47,10 +49,11 @@ public class SourceService {
     private final AnalysisStateService analysis;
     private final PlaceRepository places;
     private final AnalysisDailyLimit dailyLimit;
+    private final Clock clock;
 
     public SourceService(SourceRepository sources, SourceLinkRepository links, UserRepository users,
                          SourceUrlParser urlParser, ObjectMapper mapper, ApplicationEventPublisher events, AnalysisStateService analysis,
-                         PlaceRepository places, AnalysisDailyLimit dailyLimit) {
+                         PlaceRepository places, AnalysisDailyLimit dailyLimit, Clock clock) {
         this.sources = sources;
         this.links = links;
         this.users = users;
@@ -60,6 +63,7 @@ public class SourceService {
         this.analysis = analysis;
         this.places = places;
         this.dailyLimit = dailyLimit;
+        this.clock = clock;
     }
 
     /**
@@ -151,9 +155,13 @@ public class SourceService {
             if (drafts == null || drafts.stream().anyMatch(java.util.Objects::isNull)) {
                 throw new IllegalArgumentException();
             }
+            // 초안의 좌표는 분석이 끝날 때 Google에서 받은 값이라 30일이 지나면 내려주지 않아요 (12-24 STO-05)
+            LocalDateTime analyzedAt = link.getUpdatedAt();
+            boolean isExpired = analyzedAt == null
+                    || analyzedAt.isBefore(com.reeltrip.domain.place.entity.Place.coordinateCutoff(LocalDateTime.now(clock)));
             return drafts.stream().map(draft -> new PlaceDraft(
-                    link.getSourceLinkId(), draft.category(), draft.name(), draft.address(), draft.latitude(),
-                    draft.longitude(), draft.googlePlaceId(), draft.city(), draft.imageUrl(), link.getUrl(),
+                    link.getSourceLinkId(), draft.category(), draft.name(), draft.address(),
+                    isExpired ? null : draft.latitude(), isExpired ? null : draft.longitude(), draft.googlePlaceId(), draft.city(), draft.imageUrl(), link.getUrl(),
                     draft.sourceTimestampSec(), draft.keyPoints(), draft.priceText(), draft.reviewCount(),
                     draft.openingHours(), draft.accessText(), draft.memo(), draft.subType(), draft.applicableRegion(),
                     draft.cost(), draft.benefit(), draft.method(), draft.placeText(), draft.caution())).toList();

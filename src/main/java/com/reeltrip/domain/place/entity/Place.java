@@ -36,9 +36,13 @@ import jakarta.persistence.Table;
 @SQLRestriction("deleted_at IS NULL")
 @Table(name = "place", indexes = {
         @Index(name = "idx_place_user_category", columnList = "user_id, category"),
-        @Index(name = "idx_place_user_city", columnList = "user_id, city")
+        @Index(name = "idx_place_user_city", columnList = "user_id, city"),
+        @Index(name = "idx_place_coordinates_fetched", columnList = "coordinates_fetched_at")
 })
 public class Place extends BaseTimeEntity {
+
+    /** Google 좌표를 둘 수 있는 날 수 (Maps Service Specific Terms §15.3) */
+    public static final int COORDINATE_TTL_DAYS = 30;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -121,6 +125,17 @@ public class Place extends BaseTimeEntity {
     @Column(name = "caution", columnDefinition = "TEXT")
     private String caution;
 
+    /**
+     * Google에서 좌표를 받은 시각 (12-24 STO-05). Places 좌표는 30일까지만 둘 수 있어서(Maps SST §15.3) 이 시각으로 만료를 판단해요.
+     * null이면서 googlePlaceId가 없으면 Google 좌표가 아니라 사용자·관리자가 넣은 값이에요.
+     */
+    @Column(name = "coordinates_fetched_at")
+    private LocalDateTime coordinatesFetchedAt;
+
+    /** 좌표 갱신 작업이 이 카드를 잡아 둔 시각까지. 지나면 다른 작업이 다시 집어요. 실패한 카드의 다음 시도 시각으로도 써요. */
+    @Column(name = "coordinates_refresh_lease_until")
+    private LocalDateTime coordinatesRefreshLeaseUntil;
+
     /** 휴지통으로 옮긴 시각. null이면 보관함에 있는 카드 */
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
@@ -188,6 +203,53 @@ public class Place extends BaseTimeEntity {
                 accessText, memo, subType, applicableRegion, cost, benefit, method, placeText, caution);
     }
 
+    /**
+     * 좌표를 받은 시각과 함께 바꿔요. 받은 좌표가 없으면 시각도 비워요.
+     * fetchedAt은 Google에서 좌표를 받은 시각이에요(분석 카드는 분석이 끝난 시각).
+     */
+    public void recordCoordinates(BigDecimal latitude, BigDecimal longitude, LocalDateTime fetchedAt) {
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.coordinatesFetchedAt = latitude == null || longitude == null ? null : fetchedAt;
+    }
+
+    /** 장소 ID가 바뀌었을 때(갱신 결과의 id, movedPlaceId, 다시 찾은 ID) 고쳐요. 좌표는 따로 다뤄요. */
+    public void replaceGooglePlaceId(String googlePlaceId) {
+        this.googlePlaceId = googlePlaceId;
+    }
+
+    /**
+     * now 기준으로 쓸 수 있는 좌표인지. Google 좌표는 받은 지 30일까지만 써요.
+     * 받은 시각이 없는 좌표는 장소 ID가 없을 때(사용자·관리자 입력)만 써요. ID가 있으면 갱신을 기다려요.
+     */
+    public boolean hasFreshCoordinates(LocalDateTime now) {
+        if (latitude == null || longitude == null) {
+            return false;
+        }
+        if (coordinatesFetchedAt == null) {
+            return googlePlaceId == null;
+        }
+        return !coordinatesFetchedAt.isBefore(coordinateCutoff(now));
+    }
+
+    /** 만료된 좌표는 null로 돌려줘요. 목록·계획·경로·AI 초안은 getLatitude() 대신 이걸 써요. */
+    public BigDecimal freshLatitude(LocalDateTime now) {
+        return hasFreshCoordinates(now) ? latitude : null;
+    }
+
+    public BigDecimal freshLongitude(LocalDateTime now) {
+        return hasFreshCoordinates(now) ? longitude : null;
+    }
+
+    /** 이 시각보다 먼저 받은 좌표는 만료예요. */
+    public static LocalDateTime coordinateCutoff(LocalDateTime now) {
+        return now.minusDays(COORDINATE_TTL_DAYS);
+    }
+
+    public LocalDateTime getCoordinatesFetchedAt() {
+        return coordinatesFetchedAt;
+    }
+
     public boolean isOwnedBy(Long userId) {
         return user.getUserId().equals(userId);
     }
@@ -220,6 +282,7 @@ public class Place extends BaseTimeEntity {
         return address;
     }
 
+    /** 저장된 값 그대로예요. 만료를 따지는 곳은 freshLatitude(now)를 써요. */
     public BigDecimal getLatitude() {
         return latitude;
     }

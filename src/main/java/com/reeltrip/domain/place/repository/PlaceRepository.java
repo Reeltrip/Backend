@@ -1,5 +1,6 @@
 package com.reeltrip.domain.place.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +38,15 @@ public interface PlaceRepository extends JpaRepository<Place, Long> {
 
     /** GET /places: 반경·카테고리 필터와 페이지 자르기는 서비스가 메모리에서 해요(해커톤 규모) */
     List<Place> findAllByUser_UserIdOrderByCreatedAtDescPlaceIdDesc(Long userId);
+
+    /**
+     * 반경 필터 후보: 쓸 수 있는 좌표가 있는 카드만 (12-24 STO-05). 갱신 작업이 돌기 전에도 30일 지난 Google 좌표는 나가지 않아요.
+     * 받은 시각이 없는 좌표는 장소 ID가 없는 카드(사용자·관리자 입력)만 써요. Place.hasFreshCoordinates와 같은 규칙이에요.
+     */
+    @Query("select p from Place p where p.user.userId = :userId and p.latitude is not null and p.longitude is not null"
+            + " and (p.coordinatesFetchedAt >= :cutoff or (p.coordinatesFetchedAt is null and p.googlePlaceId is null))"
+            + " order by p.createdAt desc, p.placeId desc")
+    List<Place> findAllWithFreshCoordinates(@Param("userId") Long userId, @Param("cutoff") LocalDateTime cutoff);
 
     /** 보관함 카드(휴지통 제외)의 원본 주소. 중복 링크 판정(12-21 COL-06)에 써요 */
     @Query("select p.sourceUrl from Place p where p.user.userId = :userId and p.sourceUrl is not null")

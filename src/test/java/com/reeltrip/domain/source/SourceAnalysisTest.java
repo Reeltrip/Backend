@@ -51,7 +51,7 @@ class SourceAnalysisTest {
         // given
         var source=create(2); long count=places.count();
         var work=state.claim(2).work();
-        var drafts=new PlaceEnrichmentService(mock(PlacesClient.class),false)
+        var drafts=new PlaceEnrichmentService(mock(PlacesClient.class),mock(com.reeltrip.infra.map.PlaceDetailsClient.class),false)
                 .enrich(work.get(0).linkId(),content,new FakeLlmClient().extractCards(content));
         // when
         state.complete(work.get(0).linkId(),work.get(0).attempt(),drafts);
@@ -282,7 +282,7 @@ class SourceAnalysisTest {
     }
 
     private SourceAnalysisRunner runner(SourceContentFetcher fetcher,LlmClient llm,Duration timeout) {
-        return new SourceAnalysisRunner(state,fetcher,llm,new PlaceEnrichmentService(mock(PlacesClient.class),false),2,timeout,Duration.ofHours(1));
+        return new SourceAnalysisRunner(state,fetcher,llm,new PlaceEnrichmentService(mock(PlacesClient.class),mock(com.reeltrip.infra.map.PlaceDetailsClient.class),false),2,timeout,Duration.ofHours(1));
     }
     private void at(Instant instant) { when(clock.instant()).thenReturn(instant); when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul")); }
     private static void awaitUntil(java.util.function.BooleanSupplier condition) throws InterruptedException {

@@ -294,7 +294,7 @@ class PlaceControllerTest {
     void getPlace_othersOrMissing_notFound() throws Exception {
         // given: 남의 카드
         Place othersPlace = placeRepository.save(
-                Place.create(other, null, TestFixtures.foodContent("남의 카드", "후쿠오카")));
+                com.reeltrip.support.TestFixtures.place(other, null, TestFixtures.foodContent("남의 카드", "후쿠오카")));
         // when / then
         mockMvc.perform(get("/places/{placeId}", othersPlace.getPlaceId()).header("Authorization", bearer(myToken)))
                 .andExpect(status().isNotFound())
@@ -441,9 +441,9 @@ class PlaceControllerTest {
     void modifyPlace_clearRequired_invalid() throws Exception {
         // given
         Place place = savePlace(me, TestFixtures.foodContent("하카타 잇소", "후쿠오카"));
-        // when / then: 주소를 비우면 실패
+        // when / then: 장소 ID 없이 주소까지 비우면 실패 (장소 ID가 있으면 주소는 상세에서 불러와서 비워도 돼요, 12-24 STO-05)
         mockMvc.perform(patch("/places/{placeId}", place.getPlaceId()).header("Authorization", bearer(myToken))
-                        .contentType(MediaType.APPLICATION_JSON).content("{ \"address\": null }"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{ \"googlePlaceId\": null, \"address\": null }"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
         mockMvc.perform(patch("/places/{placeId}", place.getPlaceId()).header("Authorization", bearer(myToken))
@@ -491,7 +491,7 @@ class PlaceControllerTest {
     }
 
     private Place savePlace(User owner, PlaceContent content) {
-        return placeRepository.save(Place.create(owner, null, content));
+        return placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, content));
     }
 
     private SourceLink saveSourceLink(User owner) {

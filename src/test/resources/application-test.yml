@@ -18,6 +18,12 @@ app:
   auth:
     password-reset:
       poll-interval: PT1H
+  places:
+    # 테스트는 좌표 갱신 작업을 직접 불러요. 주기 실행은 꺼요.
+    coordinate-refresh:
+      enabled: false
+    coordinate-purge:
+      enabled: false
   images:
     # 테스트에서는 외부 사진을 내려받거나 저장소에 올리지 않아요.
     archive-external: false

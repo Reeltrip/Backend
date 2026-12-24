@@ -43,10 +43,11 @@ public record PlaceResponse(
         OffsetDateTime updatedAt
 ) {
 
-    public static PlaceResponse from(Place place) {
+    /** now: 30일 지난 Google 좌표를 null로 내리는 기준 시각 (12-24 STO-05) */
+    public static PlaceResponse from(Place place, LocalDateTime now) {
         Long sourceLinkId = place.getSourceLink() == null ? null : place.getSourceLink().getSourceLinkId();
         return new PlaceResponse(place.getPlaceId(), sourceLinkId, place.getCategory(), place.getName(),
-                place.getAddress(), toDouble(place.getLatitude()), toDouble(place.getLongitude()),
+                place.getAddress(), toDouble(place.freshLatitude(now)), toDouble(place.freshLongitude(now)),
                 place.getGooglePlaceId(), place.getCity(), place.getImageUrl(), place.getSourceUrl(),
                 CardPlatform.of(place), place.getSourceTimestampSec(), place.getKeyPointContents(), place.getPriceText(),
                 place.getReviewCount(), place.getOpeningHours(), place.getAccessText(), place.getMemo(),

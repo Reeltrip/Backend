@@ -31,8 +31,8 @@ class RouteDepartureHttpTest {
     void realHttpDepartureAndFailures() throws Exception {
         // given
         var owner=users.save(TestFixtures.user(UUID.randomUUID()+"@example.test"));
-        var from=places.save(Place.create(owner,null,TestFixtures.foodContent("출발","후쿠오카")));
-        var to=places.save(Place.create(owner,null,TestFixtures.foodContent("도착","후쿠오카")));
+        var from=places.save(com.reeltrip.support.TestFixtures.place(owner,null,TestFixtures.foodContent("출발","후쿠오카")));
+        var to=places.save(com.reeltrip.support.TestFixtures.place(owner,null,TestFixtures.foodContent("도착","후쿠오카")));
         when(provider.route(any(),any(),any())).thenReturn(new RouteEstimate(Duration.ofMinutes(4),List.of(new RouteEstimate.Segment("WALK",4,null,null))));
         var headers=new HttpHeaders();headers.setBearerAuth(jwt.createAccessToken(owner.getUserId()));
         var request=new HttpEntity<>(headers);String path="/routes?from="+from.getPlaceId()+"&to="+to.getPlaceId();
