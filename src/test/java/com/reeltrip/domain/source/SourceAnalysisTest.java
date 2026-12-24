@@ -217,6 +217,25 @@ class SourceAnalysisTest {
         } finally { runner.shutdown(); }
     }
 
+    @Test @DisplayName("Gemini가 정상으로 답했지만 카드가 0장이면 장소 이름 없음으로 바로 실패하고 다시 시도하지 않는다.")
+    void noCardsFailsAsNoPlaceFound() throws Exception {
+        // given: 캡션에 가게 이름이 없는 인스타 릴스
+        var source=create(1); var fetcher=mock(SourceContentFetcher.class);
+        when(fetcher.fetch(anyString())).thenReturn(new FetchedContent(Platform.INSTAGRAM,"https://www.instagram.com/reel/Trip_123/","원두사냥 #오사카여행",null));
+        LlmClient empty=input->new ExtractionResult("오사카",List.of());
+        var runner=runner(fetcher,empty,Duration.ofSeconds(90));
+        try {
+            // when
+            runner.poll();
+            awaitUntil(()->children(source).getFirst().getStatus()==AnalysisStatus.FAILED);
+            // then
+            var link=children(source).getFirst();
+            assertThat(link.getFailCode()).isEqualTo("AI_NO_PLACE_FOUND"); assertThat(link.getAttempts()).isEqualTo(1);
+            assertThat(link.getNextAttemptAt()).isNull();
+            assertThat(sources.findById(source.getSourceId()).orElseThrow().getStatus()).isEqualTo(AnalysisStatus.FAILED);
+        } finally { runner.shutdown(); }
+    }
+
     @Test @DisplayName("링크 기한이 지나면 작업을 끊고 다시 시도할 대기로 돌리며 뒤늦은 성공이 덮지 못한다.")
     void timeoutReturnsToQueue() throws Exception {
         // given
