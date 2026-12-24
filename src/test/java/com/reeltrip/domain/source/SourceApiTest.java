@@ -89,7 +89,7 @@ class SourceApiTest {
     void acceptsLinksWithoutCallingLlm() throws Exception {
         // given
         var urls = List.of(URL, "https://www.instagram.com/reel/demo", "https://m.blog.naver.com/demo/123",
-                "https://example.test/article", "https://youtu.be/another");
+                "https://blog.naver.com/PostView.naver?blogId=demo&logNo=456", "https://youtu.be/another");
         // when
         long sourceId = create(urls);
         em.flush();
@@ -101,7 +101,7 @@ class SourceApiTest {
         var saved = links.findAllBySource_SourceIdOrderBySourceLinkIdAsc(sourceId);
         assertThat(saved).extracting(SourceLink::getUrl).containsExactlyElementsOf(urls);
         assertThat(saved).extracting(SourceLink::getPlatform).containsExactly(
-                Platform.YOUTUBE, Platform.INSTAGRAM, Platform.NAVER_BLOG, Platform.ETC, Platform.YOUTUBE);
+                Platform.YOUTUBE, Platform.INSTAGRAM, Platform.NAVER_BLOG, Platform.NAVER_BLOG, Platform.YOUTUBE);
         assertThat(saved).allMatch(link -> link.getStatus() == AnalysisStatus.PENDING);
         assertThat(events.stream(SourceAnalysisRequested.class).toList()).singleElement()
                 .extracting(SourceAnalysisRequested::sourceId).isEqualTo(sourceId);
@@ -113,7 +113,7 @@ class SourceApiTest {
     @DisplayName("시연처럼 링크 7개 이상도 10개까지는 한 번에 접수한다.")
     void acceptsUpToTenLinks() throws Exception {
         // given: 링크 10개
-        var urls = IntStream.rangeClosed(1, 10).mapToObj(i -> "https://example.test/" + i).toList();
+        var urls = IntStream.rangeClosed(1, 10).mapToObj(i -> "https://blog.naver.com/demo/" + i).toList();
         // when
         long sourceId = create(urls);
         // then
@@ -121,7 +121,7 @@ class SourceApiTest {
     }
 
     @Test
-    @DisplayName("중복 링크를 같은 요청이나 새 요청으로 접수해도 별도 링크로 저장한다.")
+    @DisplayName("영상 ID를 알 수 없는 주소는 중복 판정 키가 없어 같은 요청이나 새 요청으로 접수해도 별도 링크로 저장한다.")
     void duplicateLinksAreAllowed() throws Exception {
         // given / when
         long first = create(List.of(URL, URL));

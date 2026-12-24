@@ -58,6 +58,9 @@ app:
     link-timeout: PT90S
     # source_link 테이블 큐. DB 연결 풀(3개)을 넘지 않게 동시 분석은 작게 시작해요.
     concurrency: ${ANALYSIS_CONCURRENCY:2}
+    # 회원당 하루(서울 0시 기준) 분석 링크 수. 0이면 끔. 관리자·데모 계정과 아래 목록(쉼표)은 세지 않아요 (12-21 COL-07)
+    daily-link-limit: ${ANALYSIS_DAILY_LINK_LIMIT:30}
+    limit-exempt-user-ids: ${ANALYSIS_LIMIT_EXEMPT_USER_IDS:}
     poll-interval: PT30S
     max-attempts: 3
     # 임대는 기한(90초)보다 길어야 해요. 지나도 분석 중이면 작업자가 죽은 것으로 보고 다시 집어요.
