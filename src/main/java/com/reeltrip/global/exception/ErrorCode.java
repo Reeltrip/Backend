@@ -71,6 +71,8 @@ public enum ErrorCode {
     AI_DRAFT_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "AI 초안을 만들지 못했어요. 직접 계획을 짜 주세요."), // (제안)
     // S4-2 AI 초안. 보관함에 계획 도시의 장소 카드가 없을 때
     AI_DRAFT_NO_PLACES(HttpStatus.BAD_REQUEST, "보관함에 이 도시의 장소가 없어 초안을 만들 수 없어요."), // (제안)
+    // S1-3 링크별 실패 이유. Gemini가 정상으로 답했지만 카드가 0장일 때(캡션·사진에 장소 이름이 없음). 다시 해도 같아서 재시도하지 않아요.
+    AI_NO_PLACE_FOUND(HttpStatus.BAD_REQUEST, "링크에서 장소 이름을 찾지 못했어요. 가게 이름이 나온 링크를 넣어 주세요."), // (제안)
     ;
 
     private final HttpStatus status;

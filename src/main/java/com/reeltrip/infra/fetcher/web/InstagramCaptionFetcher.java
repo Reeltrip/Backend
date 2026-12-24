@@ -8,6 +8,9 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.reeltrip.domain.source.entity.Platform;
@@ -16,17 +19,30 @@ import com.reeltrip.global.exception.ErrorCode;
 import com.reeltrip.infra.fetcher.ContentFetcher;
 import com.reeltrip.infra.fetcher.FetchedContent;
 
-/** 공개 HTML 메타데이터에 캡션이 있는 릴스·게시물(/p/)만 지원해요. 로그인·영상·사진 수집은 하지 않아요. */
+/**
+ * 공개 HTML 메타데이터에 캡션이 있는 릴스·게시물(/p/)만 지원해요. 로그인·영상 수집은 하지 않아요.
+ * 캡션에 가게 이름이 없는 릴스가 많아서, 대표 사진(og:image) 한 장을 메모리로만 받아 Gemini에 같이 보여 줘요.
+ * 사진은 저장하지 않고, 못 받으면 캡션만 넘겨요.
+ */
 @Component
 public class InstagramCaptionFetcher implements ContentFetcher {
     // 인스타는 og:url을 /계정명/reel/코드/ 모양으로 내려줘서 앞의 계정명도 받아요.
     private static final Pattern PATH = Pattern.compile("(?:/[A-Za-z0-9._]{1,30})?/(reels?|p)/([A-Za-z0-9_-]{5,64})/?");
+    // og:image는 640px JPEG로 보통 100KB 안팎이에요. 받는 쪽 본문 상한(1MiB)보다 작게 잘라 Gemini 요청이 커지지 않게 해요.
+    static final int MAX_IMAGE_BYTES = 512 * 1024;
+    static final int IMAGE_TIMEOUT_MILLIS = 3_000;
+    private static final Logger log = LoggerFactory.getLogger(InstagramCaptionFetcher.class);
     private final SafeWebClient web;
     private final HtmlContentExtractor html;
+    private final RemoteImageClient images;
+    private final boolean isImageEnabled;
 
-    public InstagramCaptionFetcher(SafeWebClient web, HtmlContentExtractor html) {
+    public InstagramCaptionFetcher(SafeWebClient web, HtmlContentExtractor html, RemoteImageClient images,
+            @Value("${app.analysis.instagram-image-enabled:true}") boolean isImageEnabled) {
         this.web = web;
         this.html = html;
+        this.images = images;
+        this.isImageEnabled = isImageEnabled;
     }
 
     @Override public Platform platform() { return Platform.INSTAGRAM; }
@@ -67,11 +83,45 @@ public class InstagramCaptionFetcher implements ContentFetcher {
                 caption = caption.substring(0, end);
             }
             String thumbnail = meta.thumbnail() == null ? null : web.thumbnail(meta.thumbnail(), page.uri(), deadline);
-            deadline.millis(10_000);
-            return new FetchedContent(Platform.INSTAGRAM, url, caption, thumbnail);
+            int remaining = deadline.millis(10_000);
+            // 사진은 남은 수집 시간 안에서만 받아요. 늦거나 실패해도 이미 받은 캡션은 버리지 않아요.
+            var image = thumbnail == null || !isImageEnabled ? null : image(thumbnail, Math.min(remaining, IMAGE_TIMEOUT_MILLIS));
+            return new FetchedContent(Platform.INSTAGRAM, url, caption, thumbnail, null, image);
         } catch (IOException | RuntimeException e) {
             throw new BusinessException(ErrorCode.SOURCE_FETCH_FAILED, e);
         }
+    }
+
+    private FetchedContent.Image image(String thumbnail, int timeoutMillis) {
+        try {
+            var downloaded = images.download(thumbnail, Duration.ofMillis(timeoutMillis));
+            byte[] bytes = downloaded.bytes();
+            if (bytes.length > MAX_IMAGE_BYTES) {
+                throw new IOException("사진이 너무 커요.");
+            }
+            // 응답 머리의 형식만 믿지 않고 파일 앞부분으로 JPEG·PNG인지 다시 봐요.
+            if (!isImage(bytes, downloaded.contentType())) {
+                throw new IOException("사진 형식이 아니에요.");
+            }
+            return new FetchedContent.Image(bytes, downloaded.contentType());
+        } catch (IOException | RuntimeException e) {
+            log.info("인스타 대표 사진을 받지 못해 캡션만 넘겨요: host={}, type={}", host(thumbnail), e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private static boolean isImage(byte[] bytes, String mimeType) {
+        if ("image/jpeg".equals(mimeType)) {
+            return bytes.length > 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;
+        }
+        if ("image/png".equals(mimeType)) {
+            return bytes.length > 8 && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
+        }
+        return false;
+    }
+
+    private static String host(String url) {
+        try { return URI.create(url).getHost(); } catch (IllegalArgumentException e) { return null; }
     }
 
     /** 릴스와 게시물은 코드만 비교해요. 영상 게시물은 /p/와 /reel/ 사이를 오가기도 해요. */

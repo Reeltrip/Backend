@@ -1,5 +1,6 @@
 package com.reeltrip.domain.source.service;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -12,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.reeltrip.global.exception.ErrorCode;
@@ -116,6 +118,12 @@ public class SourceAnalysisRunner {
             state.markStarted(id);
             var content=fetcher.fetch(work.url());
             var result=llm.extractCards(content);
+            if(result.cards().isEmpty()) {
+                // 캡션·본문 원문은 남기지 않고 길이와 사진 유무만 남겨요(AI_NO_PLACE_FOUND 원인 추적용).
+                log.warn("카드 0장: sourceLinkId={}, attempt={}, platform={}, textLength={}, hasImage={}, hasCity={}",
+                        id,work.attempt(),content.platform(),content.text()==null?0:content.text().length(),
+                        content.image()!=null,result.city()!=null);
+            }
             state.complete(id,work.attempt(),enrichment.enrich(id,content,result));
         } catch(Exception e) {
             // 끊긴 스레드는 DB 연결을 빌릴 때 실패할 수 있어 인터럽트 표시를 지운 뒤 기록해요.
@@ -127,11 +135,34 @@ public class SourceAnalysisRunner {
                 return;
             }
             var failure=AnalysisFailure.of(e);
-            log.warn("링크 분석 실패: sourceLinkId={}, attempt={}, code={}, retry={}, type={}",
-                    id,work.attempt(),failure.code().name(),failure.isRetryable(),e.getClass().getSimpleName());
+            log.warn("링크 분석 실패: sourceLinkId={}, attempt={}, code={}, retry={}, type={}, cause={}, reason={}",
+                    id,work.attempt(),failure.code().name(),failure.isRetryable(),e.getClass().getSimpleName(),
+                    rootCause(e).getClass().getSimpleName(),reason(e));
             if(failure.isRetryable()) { state.retry(id,work.attempt(),failure.code()); }
             else { state.fail(id,work.attempt(),failure.code()); }
         }
+    }
+
+    private static Throwable rootCause(Throwable error) {
+        Throwable cause=error;
+        while(cause.getCause()!=null && cause.getCause()!=cause) { cause=cause.getCause(); }
+        return cause;
+    }
+
+    /**
+     * 수집기가 던진 IOException 문구만 남겨요("공개 캡션이 없어요." 같은 우리 문구, 소켓 오류).
+     * Gemini 응답 예외는 본문에 요청 내용이 섞일 수 있어 문구를 남기지 않아요.
+     */
+    static String reason(Throwable error) {
+        for(Throwable cause=error; cause!=null; cause=cause.getCause()) {
+            if(cause instanceof RestClientException) { return null; }
+            if(cause instanceof IOException && cause.getMessage()!=null) {
+                String message=cause.getMessage().strip();
+                return message.length()<=120?message:message.substring(0,120);
+            }
+            if(cause.getCause()==cause) { break; }
+        }
+        return null;
     }
 
     @PreDestroy public void shutdown() {

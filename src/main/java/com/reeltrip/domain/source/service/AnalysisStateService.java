@@ -7,6 +7,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -24,6 +26,7 @@ import com.reeltrip.infra.ai.PlaceDraft;
 
 @Service
 public class AnalysisStateService {
+    private static final Logger log=LoggerFactory.getLogger(AnalysisStateService.class);
     // 다시 시도할 실패는 30초 → 2분 → 10분 뒤에 다시 집어요. 시도 횟수가 더 많으면 마지막 값을 써요.
     private static final List<Duration> RETRY_DELAYS=List.of(Duration.ofSeconds(30),Duration.ofMinutes(2),Duration.ofMinutes(10));
     private final SourceRepository sources;
@@ -73,10 +76,18 @@ public class AnalysisStateService {
         if(state==null) { return; }
         try {
             String json=mapper.writeValueAsString(drafts);
-            if(drafts.isEmpty() || drafts.size()>50 || json.getBytes(StandardCharsets.UTF_8).length>60*1024) {
+            int bytes=json.getBytes(StandardCharsets.UTF_8).length;
+            if(drafts.isEmpty()) {
+                // 카드 0장은 실패 이유를 따로 둬요. 경고 로그는 출처·본문 길이를 아는 SourceAnalysisRunner가 남겨요.
+                state.link().markFailed(ErrorCode.AI_NO_PLACE_FOUND);
+            } else if(drafts.size()>50 || bytes>60*1024) {
+                log.warn("카드 초안이 너무 많아 실패로 둬요: sourceLinkId={}, cards={}, bytes={}",linkId,drafts.size(),bytes);
                 state.link().markFailed(ErrorCode.AI_EXTRACTION_FAILED);
             } else { state.link().markDone(json); }
-        } catch(Exception e) { state.link().markFailed(ErrorCode.AI_EXTRACTION_FAILED); }
+        } catch(Exception e) {
+            log.warn("카드 초안을 저장할 모양으로 바꾸지 못했어요: sourceLinkId={}, type={}",linkId,e.getClass().getSimpleName());
+            state.link().markFailed(ErrorCode.AI_EXTRACTION_FAILED);
+        }
         aggregate(state.source(),state.links());
     }
 

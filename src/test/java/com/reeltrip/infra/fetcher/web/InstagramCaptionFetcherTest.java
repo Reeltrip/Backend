@@ -2,8 +2,10 @@ package com.reeltrip.infra.fetcher.web;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -11,8 +13,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.reeltrip.global.exception.BusinessException;
 
 class InstagramCaptionFetcherTest {
+    private static final byte[] JPEG = {(byte)0xFF, (byte)0xD8, (byte)0xFF, (byte)0xE0, 0, 16};
     private final SafeWebClient web = mock(SafeWebClient.class);
-    private final InstagramCaptionFetcher fetcher = new InstagramCaptionFetcher(web, new HtmlContentExtractor());
+    private final RemoteImageClient images = mock(RemoteImageClient.class);
+    private final InstagramCaptionFetcher fetcher = new InstagramCaptionFetcher(web, new HtmlContentExtractor(), images, true);
     private final URI uri = URI.create("https://www.instagram.com/reel/Trip_123/");
 
     @Test @DisplayName("릴스 캡션만 추출하고 공유 토큰을 외부 요청에서 제외한다.")
@@ -93,6 +97,73 @@ class InstagramCaptionFetcherTest {
         // when / then
         assertThatThrownBy(()->fetcher.fetch(uri.toString())).isInstanceOf(BusinessException.class);
         assertThatThrownBy(()->fetcher.fetch(uri.toString())).isInstanceOf(BusinessException.class);
+    }
+
+    @Test @DisplayName("대표 사진을 받으면 캡션과 같이 메모리로만 넘기고, 사진 주소는 지금처럼 썸네일로 둔다.")
+    void thumbnailImageGoesWithCaption() throws Exception {
+        // given: og:image가 있는 릴스
+        String thumbnail = "https://scontent.cdninstagram.com/v/reel.jpg";
+        when(web.fetch(eq(uri), any())).thenReturn(pageWithImage(thumbnail));
+        when(web.thumbnail(eq(thumbnail), any(), any())).thenReturn(thumbnail);
+        when(images.download(eq(thumbnail), any())).thenReturn(new RemoteImageClient.Downloaded(JPEG, "image/jpeg"));
+        // when
+        var result = fetcher.fetch(uri.toString());
+        // then: 사진 제한 시간은 3초를 넘지 않는다
+        assertThat(result.text()).isEqualTo("원두사냥");
+        assertThat(result.thumbnailUrl()).isEqualTo(thumbnail);
+        assertThat(result.image().mimeType()).isEqualTo("image/jpeg");
+        assertThat(result.image().bytes()).isEqualTo(JPEG);
+        verify(images).download(eq(thumbnail), argThat(timeout -> timeout.compareTo(Duration.ofSeconds(3)) <= 0));
+    }
+
+    @Test @DisplayName("대표 사진을 못 받으면 링크를 실패시키지 않고 캡션만 넘긴다.")
+    void thumbnailFailureKeepsCaption() throws Exception {
+        // given
+        String thumbnail = "https://scontent.cdninstagram.com/v/reel.jpg";
+        when(web.fetch(eq(uri), any())).thenReturn(pageWithImage(thumbnail));
+        when(web.thumbnail(eq(thumbnail), any(), any())).thenReturn(thumbnail);
+        when(images.download(eq(thumbnail), any())).thenThrow(new IOException("사진을 가져오지 못했어요."));
+        // when
+        var result = fetcher.fetch(uri.toString());
+        // then
+        assertThat(result.text()).isEqualTo("원두사냥");
+        assertThat(result.image()).isNull();
+    }
+
+    @Test @DisplayName("상한(512KB)을 넘거나 내용이 사진 형식이 아니면 사진 없이 캡션만 넘긴다.")
+    void oversizedOrFakeImageIsDropped() throws Exception {
+        // given: 첫 번째는 너무 큰 JPEG, 두 번째는 머리만 JPEG이고 내용은 HTML
+        String thumbnail = "https://scontent.cdninstagram.com/v/reel.jpg";
+        byte[] large = new byte[InstagramCaptionFetcher.MAX_IMAGE_BYTES + 1];
+        System.arraycopy(JPEG, 0, large, 0, JPEG.length);
+        when(web.fetch(eq(uri), any())).thenReturn(pageWithImage(thumbnail));
+        when(web.thumbnail(eq(thumbnail), any(), any())).thenReturn(thumbnail);
+        when(images.download(eq(thumbnail), any()))
+                .thenReturn(new RemoteImageClient.Downloaded(large, "image/jpeg"))
+                .thenReturn(new RemoteImageClient.Downloaded("<html>".getBytes(StandardCharsets.UTF_8), "image/jpeg"));
+        // when / then
+        assertThat(fetcher.fetch(uri.toString()).image()).isNull();
+        assertThat(fetcher.fetch(uri.toString()).image()).isNull();
+    }
+
+    @Test @DisplayName("사진 보내기를 끄면 대표 사진을 내려받지 않는다.")
+    void disabledImageIsNotDownloaded() throws Exception {
+        // given
+        String thumbnail = "https://scontent.cdninstagram.com/v/reel.jpg";
+        var off = new InstagramCaptionFetcher(web, new HtmlContentExtractor(), images, false);
+        when(web.fetch(eq(uri), any())).thenReturn(pageWithImage(thumbnail));
+        when(web.thumbnail(eq(thumbnail), any(), any())).thenReturn(thumbnail);
+        // when
+        var result = off.fetch(uri.toString());
+        // then
+        assertThat(result.image()).isNull();
+        verifyNoInteractions(images);
+    }
+
+    private SafeWebClient.Page pageWithImage(String thumbnail) {
+        return page("<meta property='og:url' content='" + uri + "'>"
+                + "<meta property='og:image' content='" + thumbnail + "'>"
+                + "<meta property='og:description' content='666 likes - trip: &quot;원두사냥&quot;. '>");
     }
 
     private SafeWebClient.Page page(String head) {

@@ -3,6 +3,7 @@ package com.reeltrip.infra.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.net.SocketTimeoutException;
+import java.util.Base64;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -309,6 +311,46 @@ class GeminiLlmClientTest {
         // then: 글에서 뽑은 카드는 영상 시점을 버린다
         server.verify();
         assertThat(result.cards().get(0).sourceTimestampSec()).isNull();
+    }
+
+    @Test
+    @DisplayName("인스타 대표 사진이 있으면 사진을 글보다 앞에 inline_data로 넘기고, 사진 속 간판 이름만 쓰라고 알린다.")
+    void extractCards_instagramWithImage() {
+        // given: 캡션에 가게 이름이 없는 릴스와 대표 사진
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1, 2, 3};
+        server.expect(ExpectedCount.once(), requestTo(ENDPOINT))
+                .andExpect(jsonPath("$.contents[0].parts.length()").value(2))
+                .andExpect(jsonPath("$.contents[0].parts[0].inline_data.mime_type").value("image/jpeg"))
+                .andExpect(jsonPath("$.contents[0].parts[0].inline_data.data").value(Base64.getEncoder().encodeToString(jpeg)))
+                .andExpect(jsonPath("$.contents[0].parts[1].text", containsString("인스타그램 게시물 캡션")))
+                .andExpect(jsonPath("$.contents[0].parts[1].text", containsString("간판")))
+                .andExpect(jsonPath("$.contents[0].parts[1].text", containsString("확신할 수 없으면 만들지 마")))
+                .andExpect(jsonPath("$.contents[0].parts[1].text", containsString("#오사카여행")))
+                .andRespond(withSuccess(fixture("normal.json"), MediaType.APPLICATION_JSON));
+
+        // when
+        client.extractCards(new FetchedContent(Platform.INSTAGRAM, "https://www.instagram.com/reel/Trip_123/", "원두사냥 #오사카여행",
+                null, null, new FetchedContent.Image(jpeg, "image/jpeg")));
+
+        // then
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("대표 사진이 없으면 사진 안내 문장 없이 캡션만 넘긴다.")
+    void extractCards_instagramWithoutImage() {
+        // given
+        server.expect(ExpectedCount.once(), requestTo(ENDPOINT))
+                .andExpect(jsonPath("$.contents[0].parts.length()").value(1))
+                .andExpect(jsonPath("$.contents[0].parts[0].inline_data").doesNotExist())
+                .andExpect(jsonPath("$.contents[0].parts[0].text", not(containsString("대표 사진"))))
+                .andRespond(withSuccess(fixture("normal.json"), MediaType.APPLICATION_JSON));
+
+        // when
+        client.extractCards(new FetchedContent(Platform.INSTAGRAM, "https://www.instagram.com/reel/Trip_123/", "원두사냥 #오사카여행", null));
+
+        // then
+        server.verify();
     }
 
     @Test

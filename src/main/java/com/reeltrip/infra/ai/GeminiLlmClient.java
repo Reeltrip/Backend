@@ -1,5 +1,7 @@
 package com.reeltrip.infra.ai;
 
+import java.util.Base64;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -21,7 +23,7 @@ import com.reeltrip.infra.fetcher.YoutubeVideoId;
 /**
  * Gemini generateContent로 링크 내용 → 카드 초안 (S1-2 분석, S2-1 생성 결과).
  * 유튜브는 영상 주소를 file_data로 넘겨 Gemini가 영상을 직접 보게 하고, 제목·설명란(content.text)이 있으면 같이 넘겨요.
- * 긴 영상은 초당 프레임 수를 줄여요(VideoFrameRate). 그 밖은 BE 1이 가져온 본문을 넘겨요.
+ * 긴 영상은 초당 프레임 수를 줄여요(VideoFrameRate). 그 밖은 BE 1이 가져온 본문을 넘기고, 대표 사진(content.image)이 있으면 같이 넘겨요.
  * 형식이 깨진 응답만 한 번 다시 호출하고, 시간 초과·4xx·5xx는 바로 AI_EXTRACTION_FAILED예요.
  * 예외: 유튜브 영상 입력을 Gemini가 400·403으로 거부하면 제목·설명란 글만으로 한 번 더 불러요(12-21 COL-03).
  * 429·5xx·연결 실패는 잠깐의 장애라 대체하지 않고 작업 큐 재시도에 맡겨요.
@@ -150,6 +152,12 @@ public class GeminiLlmClient implements LlmClient {
             }
             parts.addObject().put("text", prompt.videoRequest(content.text()));
         } else {
+            if (content.image() != null) {
+                // 사진을 글보다 앞에 둬요(Gemini 문서 권장 순서). 사진은 이 요청에만 담고 저장하지 않아요.
+                parts.addObject().putObject("inline_data")
+                        .put("mime_type", content.image().mimeType())
+                        .put("data", Base64.getEncoder().encodeToString(content.image().bytes()));
+            }
             parts.addObject().put("text", prompt.textRequest(content));
         }
 
