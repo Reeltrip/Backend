@@ -104,6 +104,9 @@ public class OpenApiConfig {
             op("GET /users/me", "내 정보", "닉네임, 보관함 카드 수, 여행 수, 프로필 사진(avatarUrl, 없으면 null)을 줘요. (S0-2, 마이페이지)"),
             op("PATCH /users/me", "프로필 수정",
                     "보낸 필드만 바꿔요. nickname은 1~8자, avatarUrl은 POST /images로 받은 https 주소이고 null이면 기본 사진이에요. (마이페이지)"),
+            op("DELETE /users/me", "회원 탈퇴",
+                    "보관함 카드(휴지통 포함)·내 계획·분석 기록·계정을 지우고 204를 줘요. 내 계획의 공유 링크는 꺼지고, "
+                            + "내 카드를 쓴 다른 사람 계획의 노드도 빠져요. 올린 사진은 지우지 않아요. (12-21 STO-06)"),
             op("POST /inquiries", "1:1 문의 접수",
                     "type(SERVICE_USAGE·ACCOUNT_LOGIN·TRAVEL_CARD_ERROR·OTHER), content(300자 이하), wantsReplyNotification을 저장하고 201을 줘요. (마이페이지)"),
             op("POST /sources", "링크 분석 시작",
