@@ -63,6 +63,8 @@
 | `UNSUPPORTED_SOURCE` | 아직 지원하지 않는 링크예요 | S1-2 (400, 12-21 COL-02) |
 | `DUPLICATE_SOURCE` | 이미 저장된 링크예요 | S1-2·S1-3 (링크별 실패 이유, 모두 중복이면 409, 12-21 COL-06) |
 | `DAILY_ANALYSIS_LIMIT_EXCEEDED` | 오늘 분석할 수 있는 링크를 다 썼어요. 내일 다시 시도해 주세요. (제안, 429) | S1-2 (12-21 COL-07) |
+| `PLACE_DETAILS_FAILED` | 장소 정보를 불러오지 못했어요. (제안, 502) | S3-2 카드 보기 (12-24 STO-05) |
+| `PLACE_DETAILS_TOO_FREQUENT` | 장소 정보를 너무 자주 불러왔어요. 잠시 후 다시 시도해 주세요. (제안, 429) | S3-2 카드 보기 (12-24 STO-05) |
 | `SHARE_LINK_DISABLED` | 공유가 꺼진 링크예요. (제안, 404) | 공유 링크 열기 (12-21 SHR-02) |
 
 ## 전체 목록
@@ -636,6 +638,30 @@ GET /places?latitude=34.6873&longitude=135.5262&radiusM=1500
 ### GET `/places/{placeId}`
 
 저장 요청의 카드 한 장과 같은 구조에 `placeId`, `createdAt`, `updatedAt`이 붙습니다. 다른 사람의 카드는 `404`.
+
+### GET `/places/{placeId}/google-details` (S3-2 카드 보기, 2026-12-24 STO-05, FE 공유 필요)
+
+카드를 볼 때만 Google에서 주소·영업시간·리뷰 수·가격을 불러와요. 이 값들은 약관상 저장할 수 없어서 서버도 남기지 않고 응답에 `Cache-Control: no-store`가 붙어요. 목록·지도·계획 화면에서는 부르지 않아요.
+
+```json
+{
+  "placeId": 12,
+  "googlePlaceId": "ChIJ...",
+  "address": "일본 〒812-0012 Fukuoka, Hakata Ward, ...",
+  "openingHours": "월요일: 오전 11:00~오후 10:00; 화요일: …",
+  "reviewCount": 6500,
+  "priceText": "¥1,000~2,000",
+  "googleMapsUri": "https://maps.google.com/?cid=..."
+}
+```
+
+- 내 카드만 돼요. 남의 카드·없는 카드는 `404 PLACE_NOT_FOUND`.
+- 교통·팁 카드, `googlePlaceId`가 없는 카드, 서버에서 꺼 둔 상태(`PLACES_DETAILS_ENABLED=false`)는 Google을 부르지 않고 값이 모두 `null`인 `200`이에요.
+- `openingHours`는 요일별 문구를 `; `로 이은 100자 이내 한 줄이에요. `priceText`는 숙소면 항상 `null`이에요.
+- FE는 카드에 저장된 사용자 값(`GET /places`의 `address`·`openingHours`·`priceText`)이 있으면 그 값을, 없을 때만 이 값을 보여 줘요. 이 값을 보일 때는 "Google Maps" 출처를 같이 보여 줘요.
+- Google 호출 실패·시간 초과(4초)는 `502 PLACE_DETAILS_FAILED`. 회원당 분당 30회·하루 300회를 넘으면 `429 PLACE_DETAILS_TOO_FREQUENT`. FE는 둘 다 조용히 저장된 값만 보여 줘요.
+- 같은 요청으로 좌표도 받아 카드 좌표와 받은 시각을 새로 써요(추가 요금 없음). 가게가 옮겼으면 새 ID로 한 번 더 불러 `googlePlaceId`가 바뀌어요. 낡은 ID면 값이 모두 `null`이고 다음 좌표 갱신 작업이 이름으로 다시 찾아요.
+- 한 번이 Place Details Enterprise 1건이에요(월 무료 1,000건, 그 뒤 1,000건당 $20).
 
 ### PATCH `/places/{placeId}`
 

@@ -17,6 +17,9 @@ import com.reeltrip.infra.http.BoundedHttp;
 @Component
 public class GooglePlaceDetailsClient implements PlaceDetailsClient {
     static final String LOCATION_FIELD_MASK = "id,location,movedPlaceId";
+    /** 카드 상세: 영업시간·리뷰 수·가격이 Enterprise SKU라 요청 하나가 Enterprise 1건이에요. 평점·리뷰 본문·사진은 받지 않아요. */
+    static final String DETAILS_FIELD_MASK = "id,location,movedPlaceId,formattedAddress,regularOpeningHours.weekdayDescriptions,"
+            + "userRatingCount,priceRange,priceLevel,googleMapsUri";
     private static final String BASE = "https://places.googleapis.com/v1/places/";
 
     private final BoundedHttp http;
@@ -27,7 +30,23 @@ public class GooglePlaceDetailsClient implements PlaceDetailsClient {
     }
 
     @Override public PlaceLocation findLocation(String googlePlaceId) throws IOException {
-        JsonNode root=get(googlePlaceId,LOCATION_FIELD_MASK);
+        return location(googlePlaceId,get(googlePlaceId,LOCATION_FIELD_MASK));
+    }
+
+    @Override public PlaceDetails findDetails(String googlePlaceId) throws IOException {
+        JsonNode root=get(googlePlaceId,DETAILS_FIELD_MASK);
+        PlaceLocation location=location(googlePlaceId,root);
+        if(location.status()!=PlaceLocation.Status.FOUND) { return PlaceDetails.of(location); }
+        var hours=new java.util.ArrayList<String>();
+        for(var hour:root.path("regularOpeningHours").path("weekdayDescriptions")) { if(hour.isTextual()) { hours.add(hour.asText()); } }
+        String address=root.path("formattedAddress").asText("");
+        String mapsUri=root.path("googleMapsUri").asText("");
+        return new PlaceDetails(location,address.isBlank()?null:address,java.util.List.copyOf(hours),
+                root.path("userRatingCount").canConvertToInt()?root.path("userRatingCount").asInt():null,
+                GooglePlacesClient.priceText(root),mapsUri.startsWith("https://")?mapsUri:null);
+    }
+
+    private static PlaceLocation location(String googlePlaceId,JsonNode root) throws IOException {
         if(root==null) { return PlaceLocation.notFound(); }
         String moved=root.path("movedPlaceId").asText("");
         if(GooglePlacePhotoClient.PLACE_ID.matcher(moved).matches() && !moved.equals(googlePlaceId)) { return PlaceLocation.moved(moved); }
