@@ -30,11 +30,12 @@ public class PlacePhotoController {
         try {
             var photo=client.findPhoto(googlePlaceId);
             // 사진 주소는 Google이 잠깐만 열어 주는 값이라 브라우저도 저장하지 않게 해요.
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new PhotoResponse(photo.photoUrl(),photo.attributions()));
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new PhotoResponse(photo.photoUrl(),photo.attributions(),photo.googleMapsUri()));
         } catch(IOException | RuntimeException e) { throw new BusinessException(ErrorCode.PLACE_SEARCH_FAILED); }
     }
 
     public record PhotoResponse(
             @Schema(nullable=true,description="Google 장소 사진 주소예요. 사진이 없으면 null이고, 잠깐만 유효해서 저장하면 안 돼요.") String photoUrl,
-            @Schema(description="사진을 올린 사람이에요. 사진과 함께 표시해야 해요.") List<MapsPlace.Attribution> attributions) { }
+            @Schema(description="사진을 올린 사람이에요(이름·프로필 링크·아바타 photoUri). 사진과 함께 표시해야 해요.") List<MapsPlace.Attribution> attributions,
+            @Schema(nullable=true,description="이 사진을 Google 지도에서 여는 주소예요. 없으면 null") String googleMapsUri) { }
 }

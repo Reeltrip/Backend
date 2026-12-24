@@ -92,6 +92,8 @@ public class ExtractionPrompt {
         return switch (platform) {
             case INSTAGRAM -> "인스타그램 게시물 캡션";
             case NAVER_BLOG -> "블로그 글";
+            // 영상 입력이 거부됐을 때의 대체 분석(12-21 COL-03). 영상은 못 봤으니 글에 적힌 장소만 뽑게 해요.
+            case YOUTUBE -> "유튜브 영상의 제목·설명란·태그(영상은 보지 못했으니 글에 장소로 적힌 곳만, 광고·협찬 상품은 빼고)";
             default -> "글";
         };
     }

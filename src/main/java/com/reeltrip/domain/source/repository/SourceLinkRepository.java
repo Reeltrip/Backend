@@ -2,6 +2,7 @@
 package com.reeltrip.domain.source.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
+import com.reeltrip.domain.source.entity.AnalysisStatus;
 import com.reeltrip.domain.source.entity.SourceLink;
 
 public interface SourceLinkRepository extends JpaRepository<SourceLink, Long> {
@@ -23,6 +25,17 @@ public interface SourceLinkRepository extends JpaRepository<SourceLink, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from SourceLink l where l.source.sourceId=:id order by l.sourceLinkId")
     List<SourceLink> findAllForUpdate(@Param("id") Long id);
+
+    /** 중복 링크 판정(12-21 COL-06)용. 그 회원이 접수해 아직 분석이 끝나지 않은 링크 주소 */
+    @Query("select l.url from SourceLink l where l.source.user.userId = :userId and l.status in :statuses")
+    List<String> findUrlsByUserIdAndStatusIn(@Param("userId") Long userId,
+            @Param("statuses") Collection<AnalysisStatus> statuses);
+
+    /** 하루 분석 한도(12-21 COL-07)용. from 이후 접수한 링크 수, 중복으로 접수 즉시 실패한 링크는 빼요 */
+    @Query("select count(l) from SourceLink l where l.source.user.userId = :userId and l.source.createdAt >= :from"
+            + " and (l.failCode is null or l.failCode <> :skippedCode)")
+    long countAnalyzedSince(@Param("userId") Long userId, @Param("from") LocalDateTime from,
+            @Param("skippedCode") String skippedCode);
 
     // 큐에서 집을 링크. 다른 작업자가 잠근 행은 기다리지 않고 건너뛰어요(MySQL 8.0.1+, H2도 같은 문법).
     @Query(value = "select * from source_link where status = 'PENDING' and (next_attempt_at is null or next_attempt_at <= :now)"

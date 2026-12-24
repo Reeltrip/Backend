@@ -59,6 +59,11 @@
 | `ROUTE_NOT_FOUND` | 경로 정보를 불러오지 못했어요 | S4-7a |
 | `PLAN_FORBIDDEN` | 이 계획을 볼 수 있는 권한이 없어요. | S4-8 |
 | `PLACE_NOT_FOUND` | (문구 미정) | S3-2 |
+| `SOURCE_UNLISTED` | 일부 공개 영상은 분석할 수 없어요 | S1-3 (링크별 실패 이유, 12-21 COL-03) |
+| `UNSUPPORTED_SOURCE` | 아직 지원하지 않는 링크예요 | S1-2 (400, 12-21 COL-02) |
+| `DUPLICATE_SOURCE` | 이미 저장된 링크예요 | S1-2·S1-3 (링크별 실패 이유, 모두 중복이면 409, 12-21 COL-06) |
+| `DAILY_ANALYSIS_LIMIT_EXCEEDED` | 오늘 분석할 수 있는 링크를 다 썼어요. 내일 다시 시도해 주세요. (제안, 429) | S1-2 (12-21 COL-07) |
+| `SHARE_LINK_DISABLED` | 공유가 꺼진 링크예요. (제안, 404) | 공유 링크 열기 (12-21 SHR-02) |
 
 ## 전체 목록
 
@@ -75,6 +80,7 @@
 | 인증 | POST | `/auth/password-reset/confirm` | 새 비밀번호 저장 (추가) | 디자인 없음 | BE 1 |
 | 회원 | GET | `/users/me` | 닉네임, 보관함 카드 수, 여행목록 수, 프로필 사진 | S0-2, 마이페이지 | BE 1 |
 | 회원 | PATCH | `/users/me` | 닉네임·프로필 사진 수정 (#79) | 마이페이지 | BE 1 |
+| 회원 | DELETE | `/users/me` | 회원 탈퇴 (12-21 STO-06) | 마이페이지 | BE 2 |
 | 회원 | POST | `/inquiries` | 1:1 문의 접수 (#79) | 마이페이지 | BE 1 |
 | 링크 | GET | `/sources` | 최근 수집 내역 (Figma 반영) | Figma 링크 홈 | BE 1 |
 | 링크 | POST | `/sources` | 여러 링크를 한 번에 분석 시작 | S1-2 | BE 1 |
@@ -102,6 +108,7 @@
 | 계획 | POST | `/plans/{planId}/copies` | 계획 복제 | S5-1 | BE 2 |
 | 경로 | GET | `/routes` | 두 장소 사이 가장 빠른 경로 | S4-7a, S4-7b | BE 1 |
 | 공유 | POST | `/plans/{planId}/share-links` | 읽기 전용 / 함께 편집 링크 발급 | S4-8 | BE 2 |
+| 공유 | DELETE | `/plans/{planId}/share-links` | 공유 끄기 (12-21 SHR-02) | S4-8 | BE 2 |
 | 계획 | POST | `/plans/{planId}/ai-drafts` | AI 초안: 숙소·일자별 노드 순서 채우기 (2026-11-13 추가) | S4-2 | BE 2 |
 
 API는 BE 1이 15개, BE 2가 17개입니다(11/13에 S4-2 AI 초안 추가). 링크 분석의 AI 추출(`infra/ai`)은 API는 아니지만 BE 2 몫입니다.
@@ -300,6 +307,14 @@ API는 BE 1이 15개, BE 2가 17개입니다(11/13에 S4-2 AI 초안 추가). �
 - `avatarUrl`: `https` 주소, 2048자 이하. 사진은 먼저 `POST /images`로 올리고 받은 `imageUrl`을 넣어요. 다른 스킴·상대 주소·아이디가 든 주소는 `400 INVALID_INPUT`.
 - 이메일·회원 ID는 본문에 넣어도 무시해요. 바꾸는 회원은 항상 토큰의 회원이에요.
 
+### DELETE `/users/me` (회원 탈퇴, 12-21 STO-06)
+
+본문 없음. `204`. FE는 확인 팝업("함께하는 계획에서도 빠져요")을 띄운 뒤 부르고, 성공하면 저장한 토큰을 지워요.
+
+- 지우는 것: 보관함 카드(휴지통 포함), 내가 만든 계획(공유 링크도 같이 꺼짐), 분석 기록, 계정, 로그인·재설정 토큰, 문의, 인증번호.
+- 내 카드를 쓴 다른 사람 계획의 노드·플랜B·숙소도 빠져요. 내가 멤버였던 계획에서는 내 멤버 자리만 빠져요.
+- 올린 사진(Cloud Storage)은 지우지 않아요. 로그인하지 않으면 `401`.
+
 ### POST `/inquiries` (마이페이지 1:1 문의, #79)
 
 ```json
@@ -347,6 +362,12 @@ API는 BE 1이 15개, BE 2가 17개입니다(11/13에 S4-2 AI 초안 추가). �
 ```
 
 `202 { "sourceId": 12, "status": "PENDING" }`
+
+접수 규칙 (12-21, 검사 순서대로):
+
+- 형식이 틀리면 `400 INVALID_INPUT`. 유튜브·인스타·네이버 블로그가 아닌 링크가 하나라도 있으면 `400 UNSUPPORTED_SOURCE`, 아무것도 저장하지 않아요.
+- 보관함 카드(휴지통 제외)나 분석 중인 링크와 같은 영상·게시물·글이면 그 링크만 분석하지 않고 `FAILED`(`DUPLICATE_SOURCE`)로 접수해요. 모두 중복이면 `409 DUPLICATE_SOURCE`. 같은 요청 안에서 반복된 링크는 첫 번째만 남겨요.
+- 오늘(서울 0시부터) 분석한 링크와 합쳐 30개를 넘으면 `429 DAILY_ANALYSIS_LIMIT_EXCEEDED`, 아무것도 저장하지 않아요.
 
 ### GET `/sources/{sourceId}`
 
@@ -606,6 +627,11 @@ S2-1 "모두 저장"과 S3-3 직접 추가가 같은 주소를 씁니다.
 GET /places?latitude=34.6873&longitude=135.5262&radiusM=1500
 ```
 
+카드 응답의 출처와 사진 (12-21):
+
+- `POST /places`의 `places[]`, `GET /places`의 `places[]`, `GET·PATCH /places/{placeId}`에 `platform`이 있어요. `YOUTUBE`·`INSTAGRAM`·`NAVER_BLOG`·`ETC`는 링크 분석 카드의 원본 출처, `MANUAL`은 직접 추가한 카드예요(SRC-01).
+- 장소 카드의 `imageUrl`은 필수가 아니에요. 인스타·네이버 사진은 서버에 복사하지 않아서 링크 분석 카드도 `null`일 수 있어요(STO-02). FE는 `googlePlaceId` 사진 → `imageUrl` → 카테고리 기본 이미지 순으로 보여 줘요. `skipped[].missingFields`에 `imageUrl`은 더 이상 나오지 않아요.
+
 ### GET `/places/{placeId}`
 
 저장 요청의 카드 한 장과 같은 구조에 `placeId`, `createdAt`, `updatedAt`이 붙습니다. 다른 사람의 카드는 `404`.
@@ -663,9 +689,12 @@ Google Maps 키는 BE에만 있어서 FE는 이 API를 거쳐 검색합니다.
 ```json
 {
   "photoUrl": "https://lh3.googleusercontent.com/...",
-  "attributions": [ { "displayName": "홍길동", "uri": "https://maps.google.com/maps/contrib/..." } ]
+  "attributions": [ { "displayName": "홍길동", "uri": "https://maps.google.com/maps/contrib/...", "photoUri": "https://lh3.googleusercontent.com/a/..." } ],
+  "googleMapsUri": "https://maps.google.com/maps/place//data=..."
 }
 ```
+
+- `photoUri`(작성자 아바타)와 `googleMapsUri`(이 사진을 Google 지도에서 보기)는 없으면 `null`이에요 (12-21 SRC-02).
 
 - 사진이 없는 장소는 `200`에 `photoUrl: null`, `attributions: []`입니다.
 - `googlePlaceId` 형식이 잘못되면 `400 INVALID_INPUT`, Google 호출이 실패하면 `502 PLACE_SEARCH_FAILED`입니다. FE는 실패해도 기본 마커를 보여 주고 장소 선택을 계속합니다.
@@ -744,6 +773,8 @@ Google Maps 키는 BE에만 있어서 FE는 이 API를 거쳐 검색합니다.
   "city": "오사카",
   "status": "DRAFT",
   "role": "OWNER",
+  "ownerUserId": 1,
+  "ownerNickname": "보영",
   "stays": [
     { "planStayId": 3, "placeId": 55, "name": "오리엔탈 호텔", "latitude": 34.69, "longitude": 135.5 }
   ],
@@ -890,6 +921,15 @@ Google Maps 키는 BE에만 있어서 FE는 이 API를 거쳐 검색합니다.
 ```
 
 `201 { "shareUrl": "https://[서비스 주소]/plan/7", "shareType": "READ_ONLY" }`. `shareType`은 `READ_ONLY` 또는 `EDIT`.
+
+종류를 바꾸면 이미 들어온 멤버 역할도 바로 바뀌어요(`EDIT`→`EDITOR`, `READ_ONLY`→`VIEWER`, 12-21 SHR-01). 껐던 공유를 다시 켜면 같은 주소가 다시 열려요.
+
+### DELETE `/plans/{planId}/share-links` (12-21 SHR-02)
+
+OWNER만. `204`. 이미 꺼져 있어도 `204`. 편집 멤버는 `403 PLAN_FORBIDDEN`.
+
+- 함께하던 멤버는 빠져요. 다시 켜고 링크로 들어오면 다시 멤버가 돼요.
+- 꺼진 계획을 멤버가 아닌 사람(비로그인 포함)이 `GET /plans/{planId}`로 열면 `404 SHARE_LINK_DISABLED`. 한 번도 공유하지 않은 계획은 지금처럼 `404 PLAN_NOT_FOUND`.
 
 ## BE 문서에 없어 정해야 하는 것
 

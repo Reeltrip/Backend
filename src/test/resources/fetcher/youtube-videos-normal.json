@@ -8,6 +8,9 @@
       },
       "contentDetails": {
         "duration": "PT8M5S"
+      },
+      "status": {
+        "privacyStatus": "public"
       }
     }
   ]

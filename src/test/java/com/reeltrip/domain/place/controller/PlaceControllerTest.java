@@ -204,9 +204,9 @@ class PlaceControllerTest {
     // S2-1 "모두 저장": Places 보강을 못 한 AI 카드만 빼고 나머지는 저장해요 (decisions 2026-11-14).
 
     @Test
-    @DisplayName("AI 카드 중 주소·사진이나 적용지역이 빈 카드는 빼고 나머지만 저장하며, 뺀 카드의 순서와 빈 항목을 알려준다.")
+    @DisplayName("AI 카드 중 주소나 적용지역이 빈 카드는 빼고 나머지만 저장하며, 뺀 카드의 순서와 빈 항목을 알려준다. 사진은 빈 항목이 아니다.")
     void createPlaces_aiCardsMissingFields_skippedAndRestSaved() throws Exception {
-        // given: 다 채운 AI 카드, 주소·사진이 빈 AI 카드, 적용지역이 빈 AI 교통 카드
+        // given: 다 채운 AI 카드, 주소·사진이 빈 AI 카드, 적용지역이 빈 AI 교통 카드 (사진은 12-21 STO-02로 필수 아님)
         SourceLink link = saveSourceLink(me);
         Map<String, Object> full = aiCard(PlaceTestFixtures.foodCard("다 채운 카드"), link);
         Map<String, Object> noAddress = aiCard(PlaceTestFixtures.foodCard("주소 없는 카드"), link);
@@ -223,7 +223,7 @@ class PlaceControllerTest {
                 .andExpect(jsonPath("$.skipped[0].index").value(1))
                 .andExpect(jsonPath("$.skipped[0].sourceLinkId").value(link.getSourceLinkId()))
                 .andExpect(jsonPath("$.skipped[0].name").value("주소 없는 카드"))
-                .andExpect(jsonPath("$.skipped[0].missingFields", contains("imageUrl", "address")))
+                .andExpect(jsonPath("$.skipped[0].missingFields", contains("address")))
                 .andExpect(jsonPath("$.skipped[1].index").value(2))
                 .andExpect(jsonPath("$.skipped[1].missingFields", contains("applicableRegion")));
         assertThat(placeRepository.countByUser_UserId(me.getUserId())).isEqualTo(1);

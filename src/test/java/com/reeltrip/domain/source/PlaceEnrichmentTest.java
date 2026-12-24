@@ -95,4 +95,20 @@ class PlaceEnrichmentTest {
         return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
                 List.of("여행"),"¥500",null,null,null,null,null,null,null,null,null,null,null);
     }
+
+    @Test @DisplayName("장소 사진을 못 찾으면 유튜브 썸네일만 대신 쓰고, 인스타·네이버 사진은 카드에 넣지 않는다 (12-21 STO-02).")
+    void onlyYoutubeThumbnailFillsMissingImage() {
+        // given: 같은 초안을 유튜브·인스타·네이버 링크에서 받음
+        var service=new PlaceEnrichmentService(places,false);
+        var instagram=new FetchedContent(Platform.INSTAGRAM,"https://www.instagram.com/reel/ABC/","캡션","https://scontent.cdninstagram.com/v/1.jpg?oe=1");
+        var naver=new FetchedContent(Platform.NAVER_BLOG,"https://blog.naver.com/a/1","본문","https://blogthumb.pstatic.net/1.jpg");
+        // when
+        var fromYoutube=service.enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD)))).getFirst();
+        var fromInstagram=service.enrich(7L,instagram,new ExtractionResult("교토",List.of(draft(Category.FOOD),draft(Category.TIP))));
+        var fromNaver=service.enrich(7L,naver,new ExtractionResult("교토",List.of(draft(Category.FOOD)))).getFirst();
+        // then
+        assertThat(fromYoutube.imageUrl()).isEqualTo(content.thumbnailUrl());
+        assertThat(fromInstagram).extracting(PlaceDraft::imageUrl).containsOnlyNulls();
+        assertThat(fromNaver.imageUrl()).isNull();
+    }
 }

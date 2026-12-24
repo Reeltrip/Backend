@@ -134,6 +134,20 @@ class YoutubeMetadataGeminiContractTest {
         assertThatThrownBy(() -> fetcher("test-only-youtube-key").fetch(URL)).isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    @DisplayName("videos.list가 일부 공개 영상이라고 하면 Gemini를 부르지 않고 SOURCE_UNLISTED로 실패한다 (12-21 COL-03).")
+    void unlistedVideo_failsBeforeGemini() throws Exception {
+        // given
+        response.set(new String[] {"200", fixture("youtube-videos-unlisted.json")});
+
+        // when / then
+        assertThatThrownBy(() -> fetcher("test-only-youtube-key").fetch(URL))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(com.reeltrip.global.exception.ErrorCode.SOURCE_UNLISTED);
+        gemini.verify();
+    }
+
     private void assertVideoOnlyRequest(SourceContentFetcher fetcher) {
         // given: 지금과 똑같은 요청(영상 part에 fps 없음, 요청 문장 한 줄)
         gemini.expect(jsonPath("$.contents[0].parts[0].file_data.file_uri").value("https://www.youtube.com/watch?v=abcDEF12345"))

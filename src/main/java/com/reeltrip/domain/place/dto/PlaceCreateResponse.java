@@ -11,16 +11,16 @@ import com.reeltrip.domain.place.entity.Place;
  */
 public record PlaceCreateResponse(List<Item> places, List<Skipped> skipped) {
 
-    public record Item(Long placeId, String name, Category category) {
+    public record Item(Long placeId, String name, Category category, CardPlatform platform) {
 
         public static Item from(Place place) {
-            return new Item(place.getPlaceId(), place.getName(), place.getCategory());
+            return new Item(place.getPlaceId(), place.getName(), place.getCategory(), CardPlatform.of(place));
         }
     }
 
     /**
      * @param index         요청 places 안의 순서 (0부터)
-     * @param missingFields 빈 필수 항목의 JSON 필드 이름 (imageUrl, address, latitude, longitude, subType, applicableRegion)
+     * @param missingFields 빈 필수 항목의 JSON 필드 이름 (address, latitude, longitude, subType, applicableRegion)
      */
     public record Skipped(int index, Long sourceLinkId, String name, List<String> missingFields) {
     }

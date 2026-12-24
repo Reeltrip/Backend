@@ -25,20 +25,17 @@ public class PlaceValidator {
     static final int MAX_KEY_POINT_LENGTH = 100;
 
     /**
-     * hasSourceLink: AI가 만든 카드인지. 그때만 sourceUrl과 사진이 필수예요.
-     * 직접 추가한 카드(S3-3, S4-3 숙소 검색)는 사진이 없어도 돼요. FE가 googlePlaceId로 마커 사진을 그려요 (#88).
+     * hasSourceLink: AI가 만든 카드인지. 그때만 sourceUrl이 필수예요.
+     * 사진은 어느 카드도 필수가 아니에요. 직접 추가한 카드(#88)에 이어, 인스타·네이버 사진을 복사하지 않게 되면서(12-21 STO-02)
+     * AI 카드도 사진 없이 저장해요. FE가 googlePlaceId 사진 → 카드 사진 → 카테고리 기본 이미지 순으로 보여줘요.
      */
     public void validate(PlaceContent content, boolean hasSourceLink) {
         validateFormat(content, hasSourceLink);
-        List<String> missing = missingRequiredFields(content);
-        if (!hasSourceLink) {
-            missing.remove("imageUrl");
-        }
-        require(missing.isEmpty());
+        require(missingRequiredFields(content).isEmpty());
     }
 
     /**
-     * 카테고리별 필수 항목 중 빈 것을 JSON 필드 이름으로 돌려줘요. 장소 카드는 사진·주소·좌표, 교통·팁은 세부유형·적용지역.
+     * 카테고리별 필수 항목 중 빈 것을 JSON 필드 이름으로 돌려줘요. 장소 카드는 주소·좌표, 교통·팁은 세부유형·적용지역.
      * AI 카드는 Places 보강을 못 하면 이 값들이 비어 있을 수 있어요 (S2-1). 카테고리가 없으면 빈 목록.
      */
     public List<String> missingRequiredFields(PlaceContent content) {
@@ -48,7 +45,6 @@ public class PlaceValidator {
             return missing;
         }
         if (category.isPlace()) {
-            addIfMissing(missing, "imageUrl", hasText(content.imageUrl()));
             addIfMissing(missing, "address", hasText(content.address()));
             addIfMissing(missing, "latitude", content.latitude() != null);
             addIfMissing(missing, "longitude", content.longitude() != null);

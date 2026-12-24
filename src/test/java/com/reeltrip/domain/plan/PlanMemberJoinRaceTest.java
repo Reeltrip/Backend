@@ -67,7 +67,7 @@ class PlanMemberJoinRaceTest {
             User owner = save(TestFixtures.user("race-owner-" + round + "@test.com"));
             User guest = save(TestFixtures.user("race-guest-" + round + "@test.com"));
             Plan plan = PlanEditFixtures.plan(owner, 2);
-            plan.changeShareType(ShareType.EDIT);
+            plan.share(ShareType.EDIT);
             Long planId = planRepository.save(plan).getPlanId();
             planIds.add(planId);
             String token = "Bearer " + jwtProvider.createAccessToken(guest.getUserId());

@@ -74,7 +74,7 @@ class PlanAccessServiceTest {
     @DisplayName("읽기 전용으로 공유한 계획은 로그인하지 않아도 볼 수 있다.")
     void read_readOnlyShared_anonymous_ok() {
         // given: 읽기 전용 공유
-        plan.changeShareType(ShareType.READ_ONLY);
+        plan.share(ShareType.READ_ONLY);
         // when
         PlanAccess access = planAccessService.getReadablePlan(plan.getPlanId(), null);
         // then: 역할 없이 읽기만
@@ -86,7 +86,7 @@ class PlanAccessServiceTest {
     @DisplayName("함께 편집으로 공유한 계획을 로그인 사용자가 열면 편집 멤버로 추가된다.")
     void read_editShared_loginUser_joinsAsEditor() {
         // given: 함께 편집 공유
-        plan.changeShareType(ShareType.EDIT);
+        plan.share(ShareType.EDIT);
         // when: 멤버가 아닌 사람이 열면
         PlanAccess access = planAccessService.getReadablePlan(plan.getPlanId(), stranger.getUserId());
         em.flush();
@@ -100,7 +100,7 @@ class PlanAccessServiceTest {
     @DisplayName("읽기 전용으로 공유받은 멤버가 계획을 고치면 권한 없음(403)으로 실패한다.")
     void edit_viewer_forbidden() {
         // given: 읽기 전용 공유를 열어 VIEWER가 된 사람
-        plan.changeShareType(ShareType.READ_ONLY);
+        plan.share(ShareType.READ_ONLY);
         planAccessService.getReadablePlan(plan.getPlanId(), stranger.getUserId());
         em.flush();
         // when / then

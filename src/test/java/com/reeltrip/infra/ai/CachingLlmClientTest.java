@@ -58,6 +58,9 @@ class CachingLlmClientTest {
         // 실제 지문은 Gemini 요청 본문이에요. 여기서는 제목·설명란만 바뀌게 흉내 내요.
         when(gemini.requestFingerprint(any())).thenAnswer(call -> "model\n" + ((FetchedContent) call.getArgument(0)).text());
         when(gemini.extractCards(any())).thenAnswer(call -> result(((FetchedContent) call.getArgument(0)).url()));
+        // 캐시는 대체 분석 여부까지 받는 extract를 불러요. 테스트는 extractCards 흉내를 그대로 써요.
+        when(gemini.extract(any())).thenAnswer(call ->
+                new GeminiLlmClient.Extraction(gemini.extractCards(call.getArgument(0)), false));
         client = new CachingLlmClient(gemini, repository, new ObjectMapper(), clock, Duration.ofDays(30));
     }
 
@@ -223,6 +226,21 @@ class CachingLlmClientTest {
 
     private int rowCount() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM youtube_extraction_cache", Integer.class);
+    }
+
+    @Test
+    @DisplayName("영상 입력이 거부돼 제목·설명란만으로 만든 결과는 저장하지 않아서 다음에는 영상을 다시 분석한다.")
+    void textFallbackResult_notCached() {
+        // given: Gemini가 대체 분석 결과를 돌려줌
+        doAnswer(call -> new GeminiLlmClient.Extraction(result(SHORTS), true)).when(gemini).extract(any());
+
+        // when
+        client.extractCards(youtube(SHORTS, "설명란"));
+        client.extractCards(youtube(SHORTS, "설명란"));
+
+        // then
+        verify(gemini, times(2)).extract(any());
+        assertThat(rowCount()).isZero();
     }
 
     private static FetchedContent youtube(String url, String metadata) {

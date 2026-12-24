@@ -97,4 +97,21 @@ class GooglePlacePhotoTest {
         when(response.body()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
         return response;
     }
+
+    @Test @DisplayName("사진 작성자 아바타와 사진의 Google 지도 주소를 같은 응답에서 읽고, 프로토콜 없는 주소는 https로 고친다 (SRC-02).")
+    void readsAuthorAvatarAndMapsUri() throws Exception {
+        // given: 아바타가 //로 시작하고 사진에 googleMapsUri가 있는 응답
+        var http=mock(BoundedHttp.class);
+        var details=response(200,"{\"photos\":[{\"name\":\""+NAME+"\",\"googleMapsUri\":\"https://maps.google.com/maps/place//data=x\","
+                +"\"authorAttributions\":[{\"displayName\":\"홍길동\",\"uri\":\"//maps.google.com/maps/contrib/1\",\"photoUri\":\"//lh3.googleusercontent.com/a/me\"}]}]}");
+        var media=response(200,"{\"photoUri\":\"https://lh3.googleusercontent.com/p/x=w400\"}");
+        when(http.send(any(),anyInt(),any())).thenReturn(details,media);
+        // when
+        var photo=new GooglePlacePhotoClient(http,new ObjectMapper(),"test-key").findPhoto("ChIJabc-_1");
+        // then: 호출은 그대로 두 번
+        assertThat(photo.attributions()).containsExactly(new MapsPlace.Attribution("홍길동",
+                "https://maps.google.com/maps/contrib/1","https://lh3.googleusercontent.com/a/me"));
+        assertThat(photo.googleMapsUri()).isEqualTo("https://maps.google.com/maps/place//data=x");
+        verify(http,times(2)).send(any(),anyInt(),any());
+    }
 }

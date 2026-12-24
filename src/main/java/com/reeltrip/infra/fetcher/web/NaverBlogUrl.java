@@ -7,9 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Set;
 
-record NaverBlogUrl(String blogId, String logNo) {
+/** 네이버 블로그 글 하나의 식별자. 수집기와 중복 링크 판정(12-21 COL-06)이 같은 규칙을 써요. */
+public record NaverBlogUrl(String blogId, String logNo) {
 
-    static NaverBlogUrl parse(URI uri) throws IOException {
+    public static NaverBlogUrl parse(URI uri) throws IOException {
         if (!Set.of("blog.naver.com", "m.blog.naver.com").contains(uri.getHost().toLowerCase(java.util.Locale.ROOT))) {
             throw new IOException("네이버 블로그 본문 주소가 아니에요.");
         }
