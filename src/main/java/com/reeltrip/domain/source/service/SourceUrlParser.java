@@ -1,7 +1,6 @@
 package com.reeltrip.domain.source.service;
 
 import java.net.URI;
-import java.util.Locale;
 
 import org.springframework.stereotype.Component;
 
@@ -25,18 +24,10 @@ public class SourceUrlParser {
                     || uri.getPort() == 0 || uri.getPort() > 65535) {
                 throw new IllegalArgumentException();
             }
-            String host = uri.getHost().toLowerCase(Locale.ROOT);
-            Platform platform = isHost(host, "youtube.com") || isHost(host, "youtu.be") ? Platform.YOUTUBE
-                    : isHost(host, "instagram.com") ? Platform.INSTAGRAM
-                    : isHost(host, "blog.naver.com") || host.equals("naver.me") ? Platform.NAVER_BLOG : Platform.ETC;
-            return new ParsedUrl(url, platform);
+            return new ParsedUrl(url, Platform.fromHost(uri.getHost()));
         } catch (IllegalArgumentException error) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-    }
-
-    private boolean isHost(String host, String domain) {
-        return host.equals(domain) || host.endsWith("." + domain);
     }
 
     public record ParsedUrl(String url, Platform platform) { }

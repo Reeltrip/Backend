@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import com.reeltrip.domain.place.entity.Category;
+import com.reeltrip.domain.source.entity.Platform;
 import com.reeltrip.infra.ai.ExtractionResult;
 import com.reeltrip.infra.ai.PlaceDraft;
 import com.reeltrip.infra.fetcher.FetchedContent;
@@ -43,12 +44,20 @@ public class PlaceEnrichmentService {
             drafts.add(new PlaceDraft(linkId,draft.category(),draft.name(),place==null?draft.address():cut(place.address(),MAX_ADDRESS_LENGTH),
                     place==null?draft.latitude():place.latitude(),place==null?draft.longitude():place.longitude(),
                     place==null?draft.googlePlaceId():place.googlePlaceId(),draft.city()==null?result.city():draft.city(),
-                    draft.imageUrl()==null?content.thumbnailUrl():draft.imageUrl(),content.url(),draft.sourceTimestampSec(),
+                    draft.imageUrl()==null?fallbackImage(content):draft.imageUrl(),content.url(),draft.sourceTimestampSec(),
                     draft.keyPoints(),price(draft,place),place==null?draft.reviewCount():place.reviewCount(),
                     place==null?draft.openingHours():hours(place),draft.accessText(),draft.memo(),draft.subType(),
                     draft.applicableRegion(),draft.cost(),draft.benefit(),draft.method(),draft.placeText(),draft.caution()));
         }
         return List.copyOf(drafts);
+    }
+
+    /**
+     * 장소 사진을 못 찾았을 때 대신 쓸 원본 사진. 유튜브 썸네일만 써요.
+     * 인스타·네이버 사진은 서버에 두지 않아요(12-21 STO-02). 카드에는 Google 장소 사진이나 카테고리 기본 이미지가 보여요.
+     */
+    private static String fallbackImage(FetchedContent content) {
+        return content.platform()==Platform.YOUTUBE?content.thumbnailUrl():null;
     }
 
     /** 요일 문구를 이어 붙이되 100자를 넘으면 요일 단위로 끊고 "…"을 붙여요(요일 중간에서 자르지 않음). */

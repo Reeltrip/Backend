@@ -23,6 +23,8 @@ public record PlaceResponse(
         String city,
         String imageUrl,
         String sourceUrl,
+        // 원본 출처 배지 (SRC-01): YOUTUBE, INSTAGRAM, NAVER_BLOG, ETC, MANUAL(직접 추가)
+        CardPlatform platform,
         Integer sourceTimestampSec,
         List<String> keyPoints,
         String priceText,
@@ -46,7 +48,7 @@ public record PlaceResponse(
         return new PlaceResponse(place.getPlaceId(), sourceLinkId, place.getCategory(), place.getName(),
                 place.getAddress(), toDouble(place.getLatitude()), toDouble(place.getLongitude()),
                 place.getGooglePlaceId(), place.getCity(), place.getImageUrl(), place.getSourceUrl(),
-                place.getSourceTimestampSec(), place.getKeyPointContents(), place.getPriceText(),
+                CardPlatform.of(place), place.getSourceTimestampSec(), place.getKeyPointContents(), place.getPriceText(),
                 place.getReviewCount(), place.getOpeningHours(), place.getAccessText(), place.getMemo(),
                 place.getSubType(), place.getApplicableRegion(), place.getCost(), place.getBenefit(),
                 place.getMethod(), place.getPlaceText(), place.getCaution(),
