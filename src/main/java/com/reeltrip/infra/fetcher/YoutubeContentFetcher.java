@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.reeltrip.domain.source.entity.Platform;
+import com.reeltrip.global.exception.BusinessException;
+import com.reeltrip.global.exception.ErrorCode;
 
 @Component
 public class YoutubeContentFetcher implements ContentFetcher {
@@ -45,6 +47,10 @@ public class YoutubeContentFetcher implements ContentFetcher {
             throw e;
         }
         var found = await(pending);
+        if (found.map(YoutubeDataClient.Details::isUnlisted).orElse(false)) {
+            // Gemini는 공개 영상만 읽어요. 부르기 전에 막고 이유를 알려줘요(12-21 COL-03). 키가 없으면 판정하지 않아요.
+            throw new BusinessException(ErrorCode.SOURCE_UNLISTED);
+        }
         // 자막은 뽑지 않아요. Gemini가 영상 자체를 읽고, 제목·설명란은 장소 이름 단서로만 같이 넘겨요.
         return new FetchedContent(Platform.YOUTUBE, url, found.map(YoutubeMetadataText::build).orElse(null), thumbnail,
                 found.map(YoutubeDataClient.Details::durationSec).orElse(null));

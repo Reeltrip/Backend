@@ -374,6 +374,63 @@ class GeminiLlmClientTest {
         custom.verify();
     }
 
+    @Test
+    @DisplayName("Gemini가 유튜브 영상 입력을 400으로 거부하면 제목·설명란 글만으로 한 번 더 불러 카드를 만든다 (12-21 COL-03).")
+    void extractCards_videoRejected_fallsBackToMetadataText() {
+        // given: 첫 호출(영상)은 400, 두 번째 호출은 영상 없이 글만 보냄
+        expectCall().andExpect(jsonPath("$.contents[0].parts[0].file_data.file_uri").exists())
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        expectCall().andExpect(jsonPath("$.contents[0].parts[0].file_data").doesNotExist())
+                .andExpect(jsonPath("$.contents[0].parts[0].text", containsString("오사카 먹방")))
+                .andRespond(withSuccess(fixture("normal.json"), MediaType.APPLICATION_JSON));
+
+        // when
+        GeminiLlmClient.Extraction extraction = client.extract(youtubeWithMetadata("제목: 오사카 먹방"));
+
+        // then: 카드는 나오고, 영상 시점은 알 수 없어 비어 있다
+        server.verify();
+        assertThat(extraction.usedTextFallback()).isTrue();
+        assertThat(extraction.result().cards()).isNotEmpty();
+        assertThat(extraction.result().cards().get(0).sourceTimestampSec()).isNull();
+    }
+
+    @Test
+    @DisplayName("영상 입력이 403으로 거부됐는데 제목·설명란이 없으면 다시 부르지 않고 실패한다.")
+    void extractCards_videoRejectedWithoutMetadata_fails() {
+        // given
+        expectCall().andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        // when / then: 호출은 한 번뿐
+        assertAiExtractionFailed(youtube(YOUTUBE_URL));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("429처럼 잠깐의 장애면 제목·설명란이 있어도 대체 분석하지 않고 실패해서 작업 큐 재시도에 맡긴다.")
+    void extractCards_rateLimited_noFallback() {
+        // given
+        expectCall().andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+        // when / then
+        assertAiExtractionFailed(youtubeWithMetadata("제목: 오사카 먹방"));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("블로그 글이 400으로 실패하면 대체 분석 없이 실패한다.")
+    void extractCards_textRejected_noFallback() {
+        // given
+        expectCall().andRespond(withStatus(HttpStatus.BAD_REQUEST));
+
+        // when / then
+        assertAiExtractionFailed(text(BLOG_URL, "오사카 맛집 이치란"));
+        server.verify();
+    }
+
+    private static FetchedContent youtubeWithMetadata(String metadata) {
+        return new FetchedContent(Platform.YOUTUBE, YOUTUBE_URL, metadata, null);
+    }
+
     private ResponseActions expectCall() {
         return server.expect(ExpectedCount.once(), requestTo(ENDPOINT))
                 .andExpect(method(HttpMethod.POST))

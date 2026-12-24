@@ -23,6 +23,8 @@ import com.reeltrip.infra.fetcher.YoutubeVideoId;
  * 유튜브는 영상 주소를 file_data로 넘겨 Gemini가 영상을 직접 보게 하고, 제목·설명란(content.text)이 있으면 같이 넘겨요.
  * 긴 영상은 초당 프레임 수를 줄여요(VideoFrameRate). 그 밖은 BE 1이 가져온 본문을 넘겨요.
  * 형식이 깨진 응답만 한 번 다시 호출하고, 시간 초과·4xx·5xx는 바로 AI_EXTRACTION_FAILED예요.
+ * 예외: 유튜브 영상 입력을 Gemini가 400·403으로 거부하면 제목·설명란 글만으로 한 번 더 불러요(12-21 COL-03).
+ * 429·5xx·연결 실패는 잠깐의 장애라 대체하지 않고 작업 큐 재시도에 맡겨요.
  */
 public class GeminiLlmClient implements LlmClient {
 
@@ -63,13 +65,40 @@ public class GeminiLlmClient implements LlmClient {
 
     @Override
     public ExtractionResult extractCards(FetchedContent content) {
+        return extract(content).result();
+    }
+
+    /** usedTextFallback이면 영상을 보지 못한 결과예요. CachingLlmClient가 이런 결과는 저장하지 않아요. */
+    record Extraction(ExtractionResult result, boolean usedTextFallback) { }
+
+    Extraction extract(FetchedContent content) {
         boolean isVideo = content.platform() == Platform.YOUTUBE;
         if (isVideo ? isBlank(content.url()) : isBlank(content.text())) {
             // 넘길 내용이 없으면 부르지 않아요 (S1-3 실패 화면).
             throw new BusinessException(ErrorCode.AI_EXTRACTION_FAILED);
         }
-        String requestBody = buildRequestBody(content, isVideo);
+        try {
+            return new Extraction(callAndParse(buildRequestBody(content, isVideo), content, isVideo), false);
+        } catch (BusinessException e) {
+            if (!isVideo || isBlank(content.text()) || !isInputRejected(e.getCause())) {
+                throw e;
+            }
+            log.warn("Gemini가 영상 입력을 거부해 제목·설명란만으로 다시 분석해요. status={}",
+                    ((RestClientResponseException) e.getCause()).getStatusCode().value());
+            // 영상 시점은 알 수 없어서 sourceTimestampSec은 비워요(isVideo=false로 읽음).
+            return new Extraction(callAndParse(buildRequestBody(content, false), content, false), true);
+        }
+    }
 
+    private static boolean isInputRejected(Throwable cause) {
+        if (cause instanceof RestClientResponseException response) {
+            int status = response.getStatusCode().value();
+            return status == 400 || status == 403;
+        }
+        return false;
+    }
+
+    private ExtractionResult callAndParse(String requestBody, FetchedContent content, boolean isVideo) {
         for (int attempt = 1; ; attempt++) {
             String responseBody = call(requestBody, content.platform());
             try {
