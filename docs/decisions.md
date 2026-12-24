@@ -4,6 +4,17 @@
 - 출처: 11/1·11/6 회의록, Figma 디자인(11/10), API 명세서·ERD·역할 분담(11/10~11/12).
 - "FE 합의 필요"로 표시한 것은 지금 형태로 만들되, PR 본문 "정한 것"에 적습니다.
 
+## 2026-12-23 인스타 분석: 카드 0장 원인 구분, 대표 사진 같이 보기 (주인 결정 A+B, BE 1 파일 포함)
+
+- 문제: VM 이전 뒤 인스타 릴스가 로그 없이 `AI_EXTRACTION_FAILED`로 실패했어요. IP 차단이 아니라, 캡션("나만의 일본여행 필수코스 =>원두사냥 #해시태그")에 가게 이름이 없어 Gemini가 카드 0장을 냈고 서버가 그걸 조용히 실패로 기록한 것이었어요.
+- A. 정상 응답인데 카드가 0장이면 새 링크별 실패 코드 `AI_NO_PLACE_FOUND`("링크에서 장소 이름을 찾지 못했어요. 가게 이름이 나온 링크를 넣어 주세요.", 제안)로 두고 다시 시도하지 않아요. Gemini 호출 실패·형식 오류·너무 많은 카드는 지금처럼 `AI_EXTRACTION_FAILED`, 수집 실패는 `SOURCE_FETCH_FAILED`예요. **FE 공유 필요**(새 코드, 문구는 그대로 띄우면 돼요).
+- A. 로그: 카드 0장이면 `카드 0장` 경고(링크 ID·시도·출처·본문 길이·사진 유무·도시 유무). 분석 실패 로그에 원인 예외 종류와 수집기 실패 문구(`reason`)를 더했어요. 캡션·본문 원문과 Gemini 응답 본문은 남기지 않아요.
+- A. 프롬프트: 해시태그·감상만 있고 장소 이름도 따라 할 정보도 없으면 `cards: []`, 교통·팁 카드는 따라 할 수 있는 정보가 있을 때만. 시스템 지시문이 바뀌어 유튜브 분석 캐시는 한 번씩 다시 채워져요.
+- B. 인스타 대표 사진(og:image)을 메모리로만 받아 캡션과 같이 Gemini에 `inline_data`로 넘겨요. 저장하지 않고(Meta 약관), JPEG·PNG 512KB 이하·3초 제한, 못 받으면 캡션만이에요. 끄는 법 `APP_ANALYSIS_INSTAGRAM_IMAGE_ENABLED=false`. 자세한 규칙은 [instagram-fetcher.md](instagram-fetcher.md).
+- 비용: 사진 1장이 입력 약 1,100토큰(Gemini 3 기본 해상도)이고, 이번 시험에서 생각(thinking) 토큰이 약 300~460 → 2,900~4,400으로 늘었어요. 인스타 링크에만 해당해요.
+- 네이버 블로그는 바꾸지 않았어요(본문에 가게 이름이 있는 경우가 대부분).
+- API 형식·DB 변경 없음(`FetchedContent`에 메모리 전용 `image` 항목 추가, 기존 생성자 유지). BE 1 소유 `infra/fetcher`(`FetchedContent`, `InstagramCaptionFetcher`)와 `domain/source/service`(`SourceAnalysisRunner`, `AnalysisStateService`)를 고쳤어요. BE 1 검토가 필요해요.
+
 ## 2026-12-20 유튜브 장소 추출 개선: 제목·설명란, 긴 영상 fps, 분석 캐시 (사용자 요청, BE 1 파일 포함)
 
 - 주인 결정(추천 1). 계획·근거·비용은 [plan-youtube-extraction.md](plan-youtube-extraction.md)에 있어요. 인스타·블로그는 그대로예요.
