@@ -48,9 +48,14 @@ public class GooglePlacePhotoClient implements PlacePhotoClient {
             String link=author.path("uri").asText("");
             // Google은 //maps.google.com/... 처럼 프로토콜 없는 주소를 주기도 해요.
             if(link.startsWith("//")) { link="https:"+link; }
-            attributions.add(new MapsPlace.Attribution(display,link.startsWith("https://")?link:null));
+            String avatar=author.path("photoUri").asText("");
+            if(avatar.startsWith("//")) { avatar="https:"+avatar; }
+            // 카드 밖에서 Google 사진을 보일 때 작성자 아바타·이름·프로필 링크를 같이 보여야 해요(SRC-02).
+            attributions.add(new MapsPlace.Attribution(display,link.startsWith("https://")?link:null,
+                    avatar.startsWith("https://")?avatar:null));
         }
-        return new MapsPhoto(uri,List.copyOf(attributions));
+        String mapsUri=photo.path("googleMapsUri").asText("");
+        return new MapsPhoto(uri,List.copyOf(attributions),mapsUri.startsWith("https://")?mapsUri:null);
     }
 
     private JsonNode get(String url,String fieldMask) throws IOException {

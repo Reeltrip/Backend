@@ -19,6 +19,7 @@ import com.reeltrip.infra.storage.StorageClient;
  * 카드 사진을 우리 저장소로 옮겨요 (#87).
  * 링크 분석 카드는 원본 썸네일 주소를 쓰는데, 인스타그램 주소에는 만료 시각이 있어서 며칠 뒤 사진이 사라져요.
  * Google Places 사진은 여기로 오지 않아요(검색 사진은 저장하지 않는다는 결정 그대로).
+ * 12-21 정책(STO-02)으로 인스타·네이버 사진을 서버에 복사하지 않아 기본은 꺼져 있어요. 이미 옮긴 파일은 지우지 않아요.
  */
 @Service
 public class PlaceImageArchiver {
@@ -32,7 +33,7 @@ public class PlaceImageArchiver {
     private final boolean enabled;
 
     public PlaceImageArchiver(RemoteImageClient remote, ImageValidator validator, StorageClient storage,
-                              @Value("${app.images.archive-external:true}") boolean enabled) {
+                              @Value("${app.images.archive-external:false}") boolean enabled) {
         this.remote = remote;
         this.validator = validator;
         this.storage = storage;

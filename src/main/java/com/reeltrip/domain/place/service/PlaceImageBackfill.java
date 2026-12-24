@@ -11,7 +11,7 @@ import com.reeltrip.domain.place.repository.PlaceRepository;
 
 /**
  * 이미 저장된 카드의 만료되는 사진을 저장소로 옮겨요 (#87).
- * 서버가 뜰 때 한 번 돌아요. 옮긴 카드는 다음부터 대상이 아니라서 여러 번 돌아도 결과가 같아요.
+ * 12-21 정책(STO-02)으로 기본은 꺼져 있어요. 켜면 서버가 뜰 때 한 번 돌아요. 옮긴 카드는 다음부터 대상이 아니라서 여러 번 돌아도 결과가 같아요.
  */
 @Component
 public class PlaceImageBackfill {
@@ -24,7 +24,7 @@ public class PlaceImageBackfill {
     private final boolean runsOnStartup;
 
     public PlaceImageBackfill(PlaceRepository placeRepository, PlaceImageArchiver archiver,
-                              @Value("${app.images.backfill-on-startup:true}") boolean runsOnStartup) {
+                              @Value("${app.images.backfill-on-startup:false}") boolean runsOnStartup) {
         this.placeRepository = placeRepository;
         this.archiver = archiver;
         this.runsOnStartup = runsOnStartup;

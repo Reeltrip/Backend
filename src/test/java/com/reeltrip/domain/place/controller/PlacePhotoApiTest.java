@@ -27,12 +27,15 @@ class PlacePhotoApiTest {
     void returnsPhotoWithAttribution() throws Exception {
         // given
         when(photos.findPhoto("ChIJabc")).thenReturn(new MapsPhoto("https://lh3.googleusercontent.com/p/x",
-                List.of(new MapsPlace.Attribution("홍길동","https://maps.google.com/maps/contrib/1"))));
+                List.of(new MapsPlace.Attribution("홍길동","https://maps.google.com/maps/contrib/1","https://lh3.googleusercontent.com/a/me")),
+                "https://maps.google.com/maps/place//data=x"));
         // when / then
         mvc.perform(get("/place-photos").param("googlePlaceId","ChIJabc").header("Authorization",token())).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store"))
                 .andExpect(jsonPath("$.photoUrl").value("https://lh3.googleusercontent.com/p/x"))
-                .andExpect(jsonPath("$.attributions[0].displayName").value("홍길동"));
+                .andExpect(jsonPath("$.attributions[0].displayName").value("홍길동"))
+                .andExpect(jsonPath("$.attributions[0].photoUri").value("https://lh3.googleusercontent.com/a/me"))
+                .andExpect(jsonPath("$.googleMapsUri").value("https://maps.google.com/maps/place//data=x"));
     }
 
     @Test @DisplayName("사진이 없는 장소는 실패가 아니라 빈 사진으로 돌려준다.")

@@ -11,5 +11,10 @@ public record MapsPlace(String googlePlaceId, String name, String address, Doubl
             Integer reviewCount, List<String> openingHours, String googleMapsUri, List<Attribution> attributions) {
         this(googlePlaceId, name, address, latitude, longitude, reviewCount, openingHours, googleMapsUri, attributions, null);
     }
-    public record Attribution(String displayName, String uri) { }
+    /** photoUri는 사진 올린 사람의 프로필 사진(https만). 장소 검색 출처처럼 없으면 null이에요. */
+    public record Attribution(String displayName, String uri, String photoUri) {
+        public Attribution(String displayName, String uri) {
+            this(displayName, uri, null);
+        }
+    }
 }
