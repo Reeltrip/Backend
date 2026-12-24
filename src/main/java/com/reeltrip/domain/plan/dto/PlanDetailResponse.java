@@ -20,6 +20,7 @@ import com.reeltrip.domain.plan.entity.PlanStay;
  * GET /plans/{planId} (S4-7 계획 보기). PATCH /plans/{planId}도 같은 모양으로 돌려줘요.
  * role은 부른 사람의 역할이고, 로그인 안 하고 공유 계획을 보면 null이에요.
  * tips는 계획 OWNER의 같은 도시 교통·팁 카드로, 계획 지도의 "팁" 탭에서 보기만 해요.
+ * ownerUserId·ownerNickname은 계획을 만든(공유한) 사람이에요. 읽기 전용 공유 화면에도 내려가요(12-21 SHR-05).
  */
 public record PlanDetailResponse(
         Long planId,
@@ -29,6 +30,8 @@ public record PlanDetailResponse(
         String city,
         PlanStatus status,
         PlanRole role,
+        Long ownerUserId,
+        String ownerNickname,
         List<Stay> stays,
         List<Day> days,
         List<Tip> tips) {
@@ -67,7 +70,8 @@ public record PlanDetailResponse(
                 .map(place -> new Tip(place.getPlaceId(), place.getCategory(), place.getName(), place.getImageUrl()))
                 .toList();
         return new PlanDetailResponse(plan.getPlanId(), plan.getName(), plan.getStartDate(), plan.getEndDate(),
-                plan.getCity(), plan.getStatus(), role, stays, days, tips);
+                plan.getCity(), plan.getStatus(), role, plan.getUser().getUserId(), plan.getUser().getNickname(),
+                stays, days, tips);
     }
 
     private static Stay toStay(PlanStay stay) {

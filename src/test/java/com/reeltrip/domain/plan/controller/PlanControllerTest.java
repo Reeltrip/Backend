@@ -154,7 +154,7 @@ class PlanControllerTest {
         Place ramen = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
         plan.getDays().get(0).addNode(ramen, 0);
         plan.getDays().get(0).changeCompleted(true);
-        plan.changeShareType(ShareType.READ_ONLY);
+        plan.share(ShareType.READ_ONLY);
         em.flush();
         em.clear();
         // when / then
@@ -201,7 +201,7 @@ class PlanControllerTest {
     void modifyPlan_viewer_forbidden() throws Exception {
         // given: VIEWER 멤버
         plan.addMember(stranger, PlanRole.VIEWER);
-        plan.changeShareType(ShareType.READ_ONLY);
+        plan.share(ShareType.READ_ONLY);
         em.flush();
         // when / then
         mockMvc.perform(patch("/plans/{planId}", plan.getPlanId()).header("Authorization", bearer(stranger))
@@ -215,7 +215,7 @@ class PlanControllerTest {
     void editor_modifyOk_removeForbidden() throws Exception {
         // given: EDITOR 멤버
         plan.addMember(stranger, PlanRole.EDITOR);
-        plan.changeShareType(ShareType.EDIT);
+        plan.share(ShareType.EDIT);
         em.flush();
         // when / then
         mockMvc.perform(patch("/plans/{planId}", plan.getPlanId()).header("Authorization", bearer(stranger))
@@ -254,7 +254,7 @@ class PlanControllerTest {
     @DisplayName("읽기 전용 공유 계획을 복제하면 201과 새 계획 id를 받고, 그 계획은 부른 사람의 것이다.")
     void copyPlan_created() throws Exception {
         // given: 읽기 전용 공유
-        plan.changeShareType(ShareType.READ_ONLY);
+        plan.share(ShareType.READ_ONLY);
         em.flush();
         // when
         String response = mockMvc.perform(post("/plans/{planId}/copies", plan.getPlanId())

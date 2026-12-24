@@ -159,6 +159,7 @@ CREATE TABLE `plan` (
   `longitude` DECIMAL(10,7) NULL COMMENT '도시 경도',
   `status` VARCHAR(20) NOT NULL COMMENT 'DRAFT, COMPLETED',
   `share_type` VARCHAR(20) NULL COMMENT 'READ_ONLY, EDIT (NULL이면 공유 꺼짐)',
+  `share_disabled_at` DATETIME NULL COMMENT '공유를 끈 일시 (꺼진 링크 안내용, 다시 켜면 NULL)',
   `created_at` DATETIME NOT NULL COMMENT '생성 일시',
   `updated_at` DATETIME NOT NULL COMMENT '수정 일시',
   PRIMARY KEY (`plan_id`),

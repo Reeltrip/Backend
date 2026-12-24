@@ -1,6 +1,7 @@
 package com.reeltrip.domain.plan.controller;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,7 +15,7 @@ import com.reeltrip.global.security.LoginUser;
 
 import jakarta.validation.Valid;
 
-/** POST /plans/{planId}/share-links. 소유: plan-edit 팀원 */
+/** POST·DELETE /plans/{planId}/share-links. 소유: plan-edit 팀원 */
 @RestController
 public class PlanShareController {
 
@@ -30,5 +31,12 @@ public class PlanShareController {
     public ShareLinkResponse createShareLink(@LoginUser Long userId, @PathVariable Long planId,
                                              @Valid @RequestBody ShareLinkCreateRequest request) {
         return planShareService.createShareLink(planId, userId, request);
+    }
+
+    /** S4-8 공유 끄기 (12-21 SHR-02). 꺼진 링크로 들어오면 SHARE_LINK_DISABLED */
+    @DeleteMapping("/plans/{planId}/share-links")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void stopSharing(@LoginUser Long userId, @PathVariable Long planId) {
+        planShareService.stopSharing(planId, userId);
     }
 }
