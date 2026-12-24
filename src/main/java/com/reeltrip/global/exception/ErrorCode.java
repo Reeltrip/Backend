@@ -51,6 +51,8 @@ public enum ErrorCode {
     PLAN_NOT_FOUND(HttpStatus.NOT_FOUND, "계획을 찾을 수 없어요."), // (제안)
     PLAN_DAY_NOT_FOUND(HttpStatus.NOT_FOUND, "일자를 찾을 수 없어요."), // (제안)
     PLAN_FORBIDDEN(HttpStatus.FORBIDDEN, "이 계획을 볼 수 있는 권한이 없어요."),
+    // 12-21 SHR-02. 공유했다가 끈 계획을 멤버가 아닌 사람이 열 때. 볼 수 없으니 404로 둬요(decisions #2)
+    SHARE_LINK_DISABLED(HttpStatus.NOT_FOUND, "공유가 꺼진 링크예요."), // (제안)
     INVALID_PLAN_PERIOD(HttpStatus.BAD_REQUEST, "여행 기간을 다시 확인해주세요"),
     DUPLICATE_PLAN_PLACE(HttpStatus.CONFLICT, "이미 다른 일자에 넣은 장소예요."), // (제안)
     // 교통·팁 카드를 노드·플랜B에 넣거나 STAY가 아닌 카드를 숙소에 넣을 때

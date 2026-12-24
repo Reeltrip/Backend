@@ -304,7 +304,7 @@ class PlanServiceTest {
         source.addStay(hotel);
         source.getDays().forEach(day -> day.changeCompleted(true));
         source.changeStatus(PlanStatus.COMPLETED);
-        source.changeShareType(ShareType.READ_ONLY);
+        source.share(ShareType.READ_ONLY);
         em.flush();
         em.clear();
         // when: 내가 복제하면

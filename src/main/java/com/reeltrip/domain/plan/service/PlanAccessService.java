@@ -19,6 +19,7 @@ import com.reeltrip.global.exception.ErrorCode;
 /**
  * 계획 권한 확인 (리드 소유, plan·plan-edit 팀원이 같이 써요). docs/decisions.md #2·#7.
  * - 멤버가 아니고 공유도 꺼진 계획: 404 PLAN_NOT_FOUND (있다는 것도 알려주지 않음)
+ *   단, 공유했다가 끈 계획은 링크를 받은 사람이 있어서 404 SHARE_LINK_DISABLED로 알려줘요(12-21 SHR-02)
  * - 공유받았지만 권한 밖 동작: 403 PLAN_FORBIDDEN
  */
 @Service
@@ -51,7 +52,7 @@ public class PlanAccessService {
         Plan plan = findPlan(planId);
         if (userId == null) {
             if (!plan.isShared()) {
-                throw new BusinessException(ErrorCode.PLAN_NOT_FOUND);
+                throw notShared(plan);
             }
             return new PlanAccess(plan, null);
         }
@@ -60,7 +61,7 @@ public class PlanAccessService {
             return new PlanAccess(plan, member.getRole());
         }
         if (!plan.isShared()) {
-            throw new BusinessException(ErrorCode.PLAN_NOT_FOUND);
+            throw notShared(plan);
         }
         if (!userRepository.existsById(userId)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
@@ -96,8 +97,11 @@ public class PlanAccessService {
         Plan plan = findPlan(planId);
         return planMemberRepository.findByPlan_PlanIdAndUser_UserId(planId, userId)
                 .map(member -> new PlanAccess(plan, member.getRole()))
-                .orElseThrow(() -> new BusinessException(
-                        plan.isShared() ? ErrorCode.PLAN_FORBIDDEN : ErrorCode.PLAN_NOT_FOUND));
+                .orElseThrow(() -> plan.isShared() ? new BusinessException(ErrorCode.PLAN_FORBIDDEN) : notShared(plan));
+    }
+
+    private static BusinessException notShared(Plan plan) {
+        return new BusinessException(plan.isShareDisabled() ? ErrorCode.SHARE_LINK_DISABLED : ErrorCode.PLAN_NOT_FOUND);
     }
 
     private Plan findPlan(Long planId) {

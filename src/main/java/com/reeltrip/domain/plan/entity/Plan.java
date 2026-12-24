@@ -2,6 +2,7 @@ package com.reeltrip.domain.plan.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -71,6 +72,10 @@ public class Plan extends BaseTimeEntity {
     @Column(name = "share_type", length = 20)
     private ShareType shareType;
 
+    /** 공유를 끈 시각. 꺼진 링크로 들어온 사람에게 "공유가 꺼진 링크"를 알려줄 때 써요(12-21 SHR-02). 다시 켜면 null */
+    @Column(name = "share_disabled_at")
+    private LocalDateTime shareDisabledAt;
+
     @OneToMany(mappedBy = "plan", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("dayNumber ASC")
     private List<PlanDay> days = new ArrayList<>();
@@ -120,9 +125,24 @@ public class Plan extends BaseTimeEntity {
         this.status = status;
     }
 
-    /** null을 넘기면 공유를 꺼요 */
-    public void changeShareType(ShareType shareType) {
+    /** 공유를 켜거나 종류를 바꿔요. 이미 들어온 멤버의 역할은 PlanShareService가 같이 바꿔요(12-21 SHR-01). */
+    public void share(ShareType shareType) {
+        if (shareType == null) {
+            throw new IllegalArgumentException("공유 종류가 필요해요.");
+        }
         this.shareType = shareType;
+        this.shareDisabledAt = null;
+    }
+
+    /** 공유를 꺼요(12-21 SHR-02). 함께하던 멤버를 빼는 건 PlanShareService가 해요. */
+    public void stopSharing(LocalDateTime now) {
+        this.shareType = null;
+        this.shareDisabledAt = now;
+    }
+
+    /** 공유했다가 끈 계획인지. 한 번도 공유하지 않은 계획은 false라 있다는 것도 알려주지 않아요 */
+    public boolean isShareDisabled() {
+        return shareType == null && shareDisabledAt != null;
     }
 
     public PlanDay addDay(int dayNumber, LocalDate date) {
