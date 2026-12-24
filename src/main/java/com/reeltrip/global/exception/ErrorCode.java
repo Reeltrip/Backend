@@ -55,6 +55,12 @@ public enum ErrorCode {
     DUPLICATE_PLAN_PLACE(HttpStatus.CONFLICT, "이미 다른 일자에 넣은 장소예요."), // (제안)
     // 교통·팁 카드를 노드·플랜B에 넣거나 STAY가 아닌 카드를 숙소에 넣을 때
     INVALID_PLAN_PLACE(HttpStatus.BAD_REQUEST, "계획에 넣을 수 없는 카드예요."), // (제안)
+    // 12-21 COL-02·06·07 링크 접수 규칙 (POST /sources)
+    // 유튜브·인스타·네이버 블로그가 아닌 링크. 하나라도 있으면 요청 전체를 받지 않아요.
+    UNSUPPORTED_SOURCE(HttpStatus.BAD_REQUEST, "아직 지원하지 않는 링크예요"),
+    // 보관함에 있거나 분석 중인 링크와 같은 영상·게시물·글. 일부면 그 링크만 실패, 전부면 409
+    DUPLICATE_SOURCE(HttpStatus.CONFLICT, "이미 저장된 링크예요"),
+    DAILY_ANALYSIS_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 분석할 수 있는 링크를 다 썼어요. 내일 다시 시도해 주세요."), // (제안)
     // LlmClient가 던져요. 링크별 실패 이유로 GET /sources/{sourceId}에 담겨 내려가요.
     AI_EXTRACTION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "링크에서 여행 정보를 찾지 못했어요."), // (제안)
     // S4-2 AI 초안. LLM 호출·응답이 실패했을 때

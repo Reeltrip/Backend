@@ -38,6 +38,10 @@ public interface PlaceRepository extends JpaRepository<Place, Long> {
     /** GET /places: 반경·카테고리 필터와 페이지 자르기는 서비스가 메모리에서 해요(해커톤 규모) */
     List<Place> findAllByUser_UserIdOrderByCreatedAtDescPlaceIdDesc(Long userId);
 
+    /** 보관함 카드(휴지통 제외)의 원본 주소. 중복 링크 판정(12-21 COL-06)에 써요 */
+    @Query("select p.sourceUrl from Place p where p.user.userId = :userId and p.sourceUrl is not null")
+    List<String> findSourceUrlsByUserId(@Param("userId") Long userId);
+
     /** #87 저장소로 옮길 사진을 고를 때 써요. 같은 사진을 쓰는 카드가 많아서 주소만 겹치지 않게 가져와요. */
     @Query("select distinct p.imageUrl from Place p where p.imageUrl is not null")
     List<String> findDistinctImageUrls();
