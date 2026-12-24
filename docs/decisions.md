@@ -4,6 +4,22 @@
 - 출처: 11/1·11/6 회의록, Figma 디자인(11/10), API 명세서·ERD·역할 분담(11/10~11/12).
 - "FE 합의 필요"로 표시한 것은 지금 형태로 만들되, PR 본문 "정한 것"에 적습니다.
 
+## 2026-12-24 12-21 기획서 바로 구현 항목 (주인 지시 "바로 만들 수 있는 것부터", BE 1 파일 포함)
+
+- 권보영 님 12-21 기획서·기능명세서·정책정의서 중 충돌·보류 없는 항목만 만들었어요. 브랜치: `feature/1221-card-photo-source`, `feature/1221-youtube-unlisted-fallback`, `feature/1221-source-intake-rules`, `feature/1221-share-controls`, `feature/1221-account-deletion`(모두 `main`에서 따로 땀).
+- **STO-02 사진:** 인스타·네이버 사진의 Cloud Storage 복사와 서버 시작 백필을 기본으로 꺼요(`IMAGES_ARCHIVE_EXTERNAL`, `IMAGES_BACKFILL_ON_STARTUP`, 기본 false). 11-19 #87을 바꿔요. 이미 옮긴 `places/archive/` 파일·기존 `image_url`은 그대로예요. 장소 사진을 못 찾았을 때 대신 넣는 원본 썸네일은 유튜브만 써요. 그래서 **AI 장소 카드도 사진 없이 저장**해요("서버에서 검사할 규칙"의 장소 카드 필수에서 `imageUrl`을 빼요, 필수는 주소·좌표). FE는 Google 장소 사진 → 카드 사진 → 카테고리 기본 이미지 순으로 보여요.
+- **SRC-01·02:** 카드 저장·목록·상세 응답에 `platform`(`YOUTUBE`·`INSTAGRAM`·`NAVER_BLOG`·`ETC`·`MANUAL`). AI 카드는 저장된 `source_url` 호스트로 정하고, 직접 추가 카드는 `MANUAL`. `GET /place-photos`의 `attributions[]`에 `photoUri`(작성자 아바타), 응답에 사진의 `googleMapsUri`. 같은 Google 응답 값이라 호출·요금 그대로예요.
+- **COL-03 유튜브:** `videos.list`에 `status`를 더해 일부 공개(`unlisted`)면 Gemini 전에 `SOURCE_UNLISTED`(400). 키가 없으면 판정 안 함. Gemini가 영상 입력을 400·403으로 거부하면 제목·설명란 글만으로 한 번 더 불러요(429·5xx는 작업 큐 재시도). 대체 결과는 영상 시점(`sourceTimestampSec`)이 없고 분석 캐시에 저장하지 않아요.
+- **COL-02 지원 출처:** 유튜브·인스타·네이버 블로그(`blog.naver.com`, `m.blog.naver.com`, `naver.me`)만 받아요. 하나라도 그 밖이면 요청 전체 `400 UNSUPPORTED_SOURCE`, 아무것도 저장 안 함(FE가 칸마다 먼저 막음). 기존 `ETC` 링크·카드는 그대로.
+- **COL-06 중복 (11-12 결정 #9 변경):** "중복 링크는 서버가 막지 않음"을 바꿔요. 키는 유튜브 영상 ID · 인스타 게시물 코드(`/p/`·`/reel/`·`/reels/`·`/tv/`) · 네이버 `blogId/logNo`. `naver.me` 짧은 주소는 키가 없어 검사 안 함. 비교 대상은 보관함 카드(휴지통 제외)의 `source_url`과 아직 분석 중(`PENDING`·`ANALYZING`)인 링크. 일부 중복이면 그 링크만 접수 즉시 `FAILED DUPLICATE_SOURCE`("이미 저장된 링크예요"), 모두 중복이면 내역을 만들지 않고 `409`. 같은 요청 안의 반복은 첫 번째만 남겨요. 중복 장소·같은 기간 계획은 지금처럼 막지 않아요. DB 변경 없음(요청 때 계산, 사용자가 많아지면 `source_link.dedup_key` 칼럼으로).
+- **COL-07 하루 한도:** 회원당 서울 0시부터 30개(`ANALYSIS_DAILY_LINK_LIMIT`, 0이면 끔). 이번 요청과 합쳐 넘으면 요청 전체 `429 DAILY_ANALYSIS_LIMIT_EXCEEDED`. 중복으로 접수 즉시 실패한 링크는 세지 않고, 분석이 실패한 링크는 세요. `ADMIN_USER_IDS`·`DEMO_USER_IDS`·`ANALYSIS_LIMIT_EXEMPT_USER_IDS`는 빼요. 접수 때 회원 행을 잠가 같은 회원 요청을 줄 세워요.
+- **SHR-01·02·05 공유:** 공유 종류를 바꾸면 이미 들어온 멤버 역할도 바로 바뀌어요(결정 #7의 "이미 멤버면 그대로"를 바꿈). `DELETE /plans/{planId}/share-links`(OWNER만, 204)로 끄면 함께하던 멤버도 빠지고, 멤버가 아닌 사람이 열면 `404 SHARE_LINK_DISABLED`(한 번도 공유 안 한 계획은 지금처럼 `PLAN_NOT_FOUND`). 다시 켜면 같은 `/plan/{planId}` 주소가 열려요("다시 공유 시 새 링크"는 고정 주소와 충돌해 하지 않음). 계획 보기 응답에 `ownerUserId`·`ownerNickname`.
+- **STO-06 탈퇴:** `DELETE /users/me`(204). 비밀번호 재확인 없이 FE 확인 팝업만. 보관함 카드(휴지통 포함)·내 계획·분석 기록·계정·로그인 기록·문의·인증번호·재설정 요청을 지워요. 내 카드를 쓴 다른 회원 계획의 노드·플랜B·숙소도 빠지고(결정 #9와 같은 규칙), 그 노드에 달린 다른 회원 카드의 플랜B도 같이 지워요. 내가 멤버였던 계획에서는 내 멤버 행만 빠져요. **Cloud Storage에 올린 사진은 지우지 않아요**(출시 전 따로 정리).
+- **DB:** [sql/008-plan-share-disabled.sql](sql/008-plan-share-disabled.sql)(`plan.share_disabled_at`)을 007 다음, 배포 전에 수동 적용해요(prod validate). 그 밖의 항목은 DB 변경 없음.
+- **새 에러 코드:** `SOURCE_UNLISTED`(400), `UNSUPPORTED_SOURCE`(400), `DUPLICATE_SOURCE`(409), `DAILY_ANALYSIS_LIMIT_EXCEEDED`(429, 문구 제안), `SHARE_LINK_DISABLED`(404, 문구 제안). 모두 `ErrorCode`의 BE 2 블록에 넣었어요. FE 공유 필요.
+- **고친 BE 1 파일:** `PlaceEnrichmentService`, `SourceUrlParser`, `SourceService`, `SourceLinkRepository`, `Platform`, `YoutubeDataClient`, `YoutubeContentFetcher`, `NaverBlogUrl`(public으로), `GooglePlacePhotoClient`, `MapsPhoto`, `MapsPlace`, `PlacePhotoController`, `domain/user/**`, `OpenApiConfig`, `application.yml`.
+- 이번에 하지 않은 것: COL-04 인스타 스크린샷·캡션, MAP-02, ACC-01·04, COL-01·대기열, STO-05, SRC-04.
+
 ## 2026-12-20 유튜브 장소 추출 개선: 제목·설명란, 긴 영상 fps, 분석 캐시 (사용자 요청, BE 1 파일 포함)
 
 - 주인 결정(추천 1). 계획·근거·비용은 [plan-youtube-extraction.md](plan-youtube-extraction.md)에 있어요. 인스타·블로그는 그대로예요.

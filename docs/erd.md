@@ -150,6 +150,7 @@ erDiagram
         decimal longitude "도시 경도"
         varchar status "DRAFT, COMPLETED"
         varchar share_type "READ_ONLY, EDIT (NULL이면 공유 꺼짐)"
+        datetime share_disabled_at "공유를 끈 일시 (꺼진 링크 안내용, 다시 켜면 NULL, 12-21 SQL 008)"
         datetime created_at "생성 일시"
         datetime updated_at "수정 일시"
     }
