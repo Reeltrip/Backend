@@ -2,7 +2,9 @@ package com.reeltrip.domain.place.controller;
 
 import java.util.List;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -17,6 +19,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.reeltrip.domain.place.dto.PlaceCardRequest;
 import com.reeltrip.domain.place.dto.PlaceCreateRequest;
 import com.reeltrip.domain.place.dto.PlaceCreateResponse;
+import com.reeltrip.domain.place.dto.PlaceGoogleDetailsResponse;
 import com.reeltrip.domain.place.dto.PlaceListRequest;
 import com.reeltrip.domain.place.dto.PlaceListResponse;
 import com.reeltrip.domain.place.dto.PlaceResponse;
@@ -24,6 +27,7 @@ import com.reeltrip.domain.place.dto.PlaceSortType;
 import com.reeltrip.domain.place.dto.PlaceTrashResponse;
 import com.reeltrip.domain.place.dto.PlaceTrashRestoreRequest;
 import com.reeltrip.domain.place.entity.Category;
+import com.reeltrip.domain.place.service.PlaceGoogleDetailsService;
 import com.reeltrip.domain.place.service.PlaceService;
 import com.reeltrip.domain.place.service.PlaceTrashService;
 import com.reeltrip.global.security.LoginUser;
@@ -38,10 +42,13 @@ public class PlaceController {
 
     private final PlaceService placeService;
     private final PlaceTrashService placeTrashService;
+    private final PlaceGoogleDetailsService placeGoogleDetailsService;
 
-    public PlaceController(PlaceService placeService, PlaceTrashService placeTrashService) {
+    public PlaceController(PlaceService placeService, PlaceTrashService placeTrashService,
+                           PlaceGoogleDetailsService placeGoogleDetailsService) {
         this.placeService = placeService;
         this.placeTrashService = placeTrashService;
+        this.placeGoogleDetailsService = placeGoogleDetailsService;
     }
 
     /** S2-1 "모두 저장", S3-3 직접 추가 */
@@ -69,6 +76,16 @@ public class PlaceController {
     @GetMapping("/places/{placeId}")
     public PlaceResponse getPlace(@LoginUser Long userId, @PathVariable Long placeId) {
         return placeService.getPlace(userId, placeId);
+    }
+
+    /**
+     * S3-2 카드 보기의 Google 값(주소·영업시간·리뷰 수·가격). 저장할 수 없는 값이라 볼 때만 불러와요(12-24 STO-05).
+     * 브라우저·프록시도 남기지 않게 no-store예요.
+     */
+    @GetMapping("/places/{placeId}/google-details")
+    public ResponseEntity<PlaceGoogleDetailsResponse> getGoogleDetails(@LoginUser Long userId, @PathVariable Long placeId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(placeGoogleDetailsService.getGoogleDetails(userId, placeId));
     }
 
     /** S2-2·S3-2 카드 수정. 들어온 필드만 바꾸고, null로 온 필드는 비워요. */

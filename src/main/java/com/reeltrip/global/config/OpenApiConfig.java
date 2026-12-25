@@ -126,6 +126,8 @@ public class OpenApiConfig {
             op("GET /places", "보관함 목록",
                     "카테고리와 위치 반경으로 골라 볼 수 있고, 카테고리별 개수(categoryCounts)를 같이 줘요. (S3-1)"),
             op("GET /places/{placeId}", "카드 상세", "카드 하나의 모든 항목을 줘요. 남의 카드는 404예요. (S3-2)"),
+            op("GET /places/{placeId}/google-details", "카드 상세 Google 정보",
+                    "주소·영업시간·리뷰 수·가격을 Google에서 그때 불러와요. 저장하지 않고 no-store예요. 회원당 분당 30회·하루 300회. (S3-2, 12-24 STO-05)"),
             op("PATCH /places/{placeId}", "카드 수정", "카드 내용을 고쳐요. (S2-2, S3-2)"),
             op("DELETE /places/{placeId}", "카드 삭제 (휴지통으로)",
                     "카드를 휴지통으로 옮겨요. 계획에 쓰인 카드면 그 노드·플랜B·숙소는 빼요. 복구해도 계획 자리는 돌아오지 않아요. (S3-2)"),

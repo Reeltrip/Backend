@@ -83,6 +83,29 @@ class GooglePlaceDetailsClientTest {
         assertThat(request.getValue().headers().firstValue("X-Goog-FieldMask")).contains("places.id");
     }
 
+    @Test @DisplayName("카드 상세는 영업시간·리뷰 수·가격까지 한 요청(Enterprise 1건)으로 받고 평점·리뷰 본문·사진은 요청하지 않는다.")
+    void detailsUsesSingleEnterpriseRequest() throws Exception {
+        // given
+        String body="{\"id\":\"ChIJa\",\"location\":{\"latitude\":34.6,\"longitude\":135.5},\"formattedAddress\":\"오사카 주소\","
+                +"\"regularOpeningHours\":{\"weekdayDescriptions\":[\"월요일: 10:00~22:00\"]},\"userRatingCount\":120,"
+                +"\"priceRange\":{\"startPrice\":{\"currencyCode\":\"JPY\",\"units\":\"1000\"},\"endPrice\":{\"currencyCode\":\"JPY\",\"units\":\"2000\"}},"
+                +"\"googleMapsUri\":\"https://maps.google.com/?cid=1\"}";
+        { var r=response(200,body); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        // when
+        var details=client().findDetails("ChIJa");
+        // then
+        assertThat(details.location()).isEqualTo(PlaceLocation.found("ChIJa",34.6,135.5));
+        assertThat(details.address()).isEqualTo("오사카 주소");
+        assertThat(details.openingHours()).containsExactly("월요일: 10:00~22:00");
+        assertThat(details.reviewCount()).isEqualTo(120);
+        assertThat(details.priceText()).isEqualTo("¥1,000~2,000");
+        assertThat(details.googleMapsUri()).isEqualTo("https://maps.google.com/?cid=1");
+        var request=ArgumentCaptor.forClass(HttpRequest.class); verify(http,times(1)).send(request.capture(),anyInt(),any());
+        String mask=request.getValue().headers().firstValue("X-Goog-FieldMask").orElseThrow();
+        assertThat(mask).contains("formattedAddress","regularOpeningHours.weekdayDescriptions","userRatingCount","priceRange","priceLevel","location","googleMapsUri");
+        assertThat(mask).doesNotContain("rating,").doesNotContain("reviews").doesNotContain("photos").doesNotContain("displayName");
+    }
+
     private GooglePlaceDetailsClient client() { return new GooglePlaceDetailsClient(http,new ObjectMapper(),"k"); }
 
     @SuppressWarnings("unchecked")

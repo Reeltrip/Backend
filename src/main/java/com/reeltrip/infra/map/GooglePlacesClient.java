@@ -89,7 +89,8 @@ public class GooglePlacesClient implements PlacesClient {
      * 두 항목은 리뷰 수·영업시간과 같은 요금 구간이라 요청 단가가 늘지 않아요.
      * 값이 이상하면 지어내지 않고 null로 둬요.
      */
-    private static String priceText(JsonNode place) {
+    /** 카드 상세(GooglePlaceDetailsClient)도 같은 문구 규칙을 써요. */
+    static String priceText(JsonNode place) {
         var range=place.path("priceRange");
         var start=range.path("startPrice");
         Long from=units(start);

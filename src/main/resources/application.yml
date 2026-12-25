@@ -83,6 +83,11 @@ app:
       interval: PT10M
     coordinate-purge:
       enabled: ${PLACES_COORDINATE_PURGE_ENABLED:true}
+    # 카드 상세의 Google 값(GET /places/{placeId}/google-details). 한 번이 Place Details Enterprise 1건이에요.
+    details:
+      enabled: ${PLACES_DETAILS_ENABLED:true}
+      limit-per-minute: ${PLACES_DETAILS_LIMIT_PER_MINUTE:30}
+      limit-per-day: ${PLACES_DETAILS_LIMIT_PER_DAY:300}
   auth:
     dev-login:
       enabled: ${DEV_LOGIN_ENABLED:false}

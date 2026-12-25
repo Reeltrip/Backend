@@ -63,6 +63,9 @@ public enum ErrorCode {
     // 보관함에 있거나 분석 중인 링크와 같은 영상·게시물·글. 일부면 그 링크만 실패, 전부면 409
     DUPLICATE_SOURCE(HttpStatus.CONFLICT, "이미 저장된 링크예요"),
     DAILY_ANALYSIS_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 분석할 수 있는 링크를 다 썼어요. 내일 다시 시도해 주세요."), // (제안)
+    // 12-24 STO-05 카드 상세의 Google 값(GET /places/{placeId}/google-details)
+    PLACE_DETAILS_FAILED(HttpStatus.BAD_GATEWAY, "장소 정보를 불러오지 못했어요."), // (제안)
+    PLACE_DETAILS_TOO_FREQUENT(HttpStatus.TOO_MANY_REQUESTS, "장소 정보를 너무 자주 불러왔어요. 잠시 후 다시 시도해 주세요."), // (제안)
     // LlmClient가 던져요. 링크별 실패 이유로 GET /sources/{sourceId}에 담겨 내려가요.
     AI_EXTRACTION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "링크에서 여행 정보를 찾지 못했어요."), // (제안)
     // 12-21 COL-03. 일부 공개 유튜브 영상은 Gemini가 읽지 못해 분석 전에 막아요. 링크별 실패 이유로 내려가요.

@@ -70,4 +70,13 @@ public interface PlaceCoordinateRepository extends Repository<Place, Long> {
     @Query(value = "update place set latitude = null, longitude = null, coordinates_fetched_at = null"
             + " where coordinates_fetched_at < :cutoff", nativeQuery = true)
     int purgeExpired(@Param("cutoff") LocalDateTime cutoff);
+
+    /**
+     * 상세에서 Google이 낡은 ID(404)라고 하면 다음 갱신 작업이 이름+도시로 다시 찾게 받은 시각을 staleAt으로 당겨요.
+     * staleAt은 30일보다 짧아서 그 사이 좌표는 그대로 써요.
+     */
+    @Modifying
+    @Query(value = "update place set coordinates_fetched_at = :staleAt, coordinates_refresh_lease_until = null"
+            + " where place_id = :placeId and coordinates_fetched_at > :staleAt", nativeQuery = true)
+    int markForRefresh(@Param("placeId") Long placeId, @Param("staleAt") LocalDateTime staleAt);
 }
