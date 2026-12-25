@@ -151,7 +151,7 @@ class PlanControllerTest {
     @DisplayName("읽기 전용으로 공유한 계획은 로그인하지 않아도 일자·노드·팁과 함께 볼 수 있고 role은 null이다.")
     void getPlan_readOnlyShared_anonymous_ok() throws Exception {
         // given: 읽기 전용 공유, 1일차에 노드 하나, 같은 도시 팁 카드 하나
-        Place ramen = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
+        Place ramen = placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
         plan.getDays().get(0).addNode(ramen, 0);
         plan.getDays().get(0).changeCompleted(true);
         plan.share(ShareType.READ_ONLY);

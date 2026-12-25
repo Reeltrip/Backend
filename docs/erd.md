@@ -110,6 +110,8 @@ erDiagram
         decimal latitude "위도 (장소 카드 필수)"
         decimal longitude "경도 (장소 카드 필수)"
         varchar google_place_id "Google Maps 장소 ID"
+        datetime coordinates_fetched_at "Google 좌표 받은 일시 (30일)"
+        datetime coordinates_refresh_lease_until "좌표 갱신 작업 잡아 둔 일시"
         varchar city "도시 (계획 생성 시 보관함 카드를 불러오는 기준)"
         varchar image_url "대표 사진 (장소 카드 필수)"
         varchar source_url "원본 링크 (AI 생성 카드 필수, 직접 추가는 선택)"

@@ -125,7 +125,7 @@ class PlaceImageArchiveFlowTest {
     }
 
     private Place save(String name, String imageUrl) {
-        return placeRepository.save(Place.create(me, null, new PlaceContent(Category.FOOD, name, "福岡市博多区博多駅東3-1-6",
+        return placeRepository.save(com.reeltrip.support.TestFixtures.place(me, null, new PlaceContent(Category.FOOD, name, "福岡市博多区博多駅東3-1-6",
                 new BigDecimal("33.5889000"), new BigDecimal("130.4245000"), "ChIJ-test", "후쿠오카",
                 imageUrl, null, null, List.of("돈코츠 라멘"), "¥960~980",
                 6500, "11:00-24:00", "하카타역 도보 6분", null,

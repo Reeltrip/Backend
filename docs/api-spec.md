@@ -551,9 +551,10 @@ S2-1 "모두 저장"과 S3-3 직접 추가가 같은 주소를 씁니다.
 }
 ```
 
-- 장소 카드 필수: `category`, `name`, `address`, `latitude`, `longitude`. `imageUrl`과 `sourceUrl`은 AI가 만든 카드에서만 필수(직접 추가·숙소 검색 카드는 사진 없이 저장되고 응답의 `imageUrl`이 null). AI 카드의 필수 항목이 비면 아래 `skipped` 규칙을 따릅니다.
+- 장소 카드 필수: `category`, `name`, 그리고 `googlePlaceId` 또는 (`address`, `latitude`, `longitude`). `googlePlaceId`가 있으면 주소·좌표가 비어도 저장돼요(12-24 STO-05, 주소는 상세에서 Google로 불러오고 좌표는 갱신 작업이 채워요). `imageUrl`과 `sourceUrl`은 AI가 만든 카드에서만 필수(직접 추가·숙소 검색 카드는 사진 없이 저장되고 응답의 `imageUrl`이 null). AI 카드의 필수 항목이 비면 아래 `skipped` 규칙을 따릅니다.
 - `keyPoints`는 최대 3개. 서버에서도 검사합니다.
 - `priceText`, `memo`는 50자까지(디자인 직접 추가 화면). `reviewCount`, `openingHours`, `accessText`는 없으면 `null`.
+- **Google 값 저장 규칙 (12-24 STO-05):** `googlePlaceId`가 있는 카드는 요청의 `address`·`openingHours`를 저장하지 않아요(장소 검색·분석 보강이 넣은 Google 값이라서). `reviewCount`는 항상 저장하지 않아요. 좌표는 받은 시각과 함께 저장하고 30일이 지나면 응답에서 `null`이 돼요. 분석이 끝난 지 30일 지난 초안으로 저장하면 좌표 없이 저장돼요. `PATCH`로 사용자가 고친 `address`·`openingHours`는 사용자 값이라 저장하고, `reviewCount`는 무시해요.
 - 교통·팁 카드는 아래 항목을 씁니다. 값이 없으면 `null`.
 
 ```json
@@ -582,7 +583,7 @@ S2-1 "모두 저장"과 S3-3 직접 추가가 같은 주소를 씁니다.
 }
 ```
 
-- **빈 항목이 있는 AI 카드는 빼고 저장합니다 (2026-11-14, FE 공유 필요).** `sourceLinkId`가 있는 카드 중 필수 항목(장소: `imageUrl`·`address`·`latitude`·`longitude`, 교통·팁: `subType`·`applicableRegion`)이 빈 카드는 저장하지 않고 `skipped`에 넣습니다. 나머지 카드는 저장합니다. Places 보강을 못 한 카드 때문에 "모두 저장" 전체가 실패하지 않게 하기 위해서입니다.
+- **빈 항목이 있는 AI 카드는 빼고 저장합니다 (2026-11-14, FE 공유 필요).** `sourceLinkId`가 있는 카드 중 필수 항목(장소: `googlePlaceId`가 없을 때 `address`·`latitude`·`longitude`, 교통·팁: `subType`·`applicableRegion`)이 빈 카드는 저장하지 않고 `skipped`에 넣습니다. 나머지 카드는 저장합니다. Places 보강을 못 한 카드 때문에 "모두 저장" 전체가 실패하지 않게 하기 위해서입니다.
   - `index`는 요청 `places` 안의 순서(0부터), `missingFields`는 빈 항목의 필드 이름입니다. FE는 이 카드들을 화면에 남겨 빈 항목을 채운 뒤 다시 저장하게 할 수 있습니다.
   - 모든 카드가 빠지면 `201`에 `places: []`와 `skipped`가 옵니다. 뺄 카드가 없으면 `skipped: []`입니다.
 - 직접 추가한 카드(`sourceLinkId` 없음, S3-3)는 필수 항목이 비면 지금처럼 `400 INVALID_INPUT`입니다.
@@ -617,7 +618,7 @@ S2-1 "모두 저장"과 S3-3 직접 추가가 같은 주소를 씁니다.
 }
 ```
 
-`openingHours`·`accessText`(장소 카드)와 `subType`·`applicableRegion`·`cost`(교통·팁 카드)는 목록 카드의 한 줄 요약에 쓰는 값이고 없으면 `null`입니다(2026-11-17 추가, FE가 카드마다 상세를 따로 부르지 않게).
+`openingHours`·`accessText`(장소 카드)와 `subType`·`applicableRegion`·`cost`(교통·팁 카드)는 목록 카드의 한 줄 요약에 쓰는 값이고 없으면 `null`입니다(2026-11-17 추가, FE가 카드마다 상세를 따로 부르지 않게). 12-24부터 새 카드의 `address`·`openingHours`·`reviewCount`는 사용자가 고치지 않았으면 `null`이고, 목록에서는 Google을 부르지 않아요(STO-05). `latitude`·`longitude`는 받은 지 30일이 지난 Google 좌표면 `null`이고 반경 필터 결과에서도 빠져요.
 
 `category`를 생략하면 전체입니다. `sortType` 값과 페이지 응답 필드 이름은 문서에 없어 정해야 합니다.
 

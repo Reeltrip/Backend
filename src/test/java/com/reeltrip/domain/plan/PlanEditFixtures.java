@@ -27,7 +27,7 @@ public final class PlanEditFixtures {
                 : new PlaceContent(category, name, null, null, null, null, "후쿠오카", null,
                         null, null, List.of(), null, null, null, null, null,
                         "교통패스", "후쿠오카 시내", "640엔", null, null, null, null);
-        return Place.create(owner, null, content);
+        return com.reeltrip.support.TestFixtures.place(owner, null, content);
     }
 
     /** 11/14부터 dayCount일짜리 계획. OWNER 멤버와 일자를 같이 붙여요 */

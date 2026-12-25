@@ -1,12 +1,14 @@
 package com.reeltrip.domain.place.service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,12 +55,13 @@ public class PlaceService {
     private final PlaceValidator placeValidator;
     private final ObjectMapper objectMapper;
     private final PlaceImageArchiver imageArchiver;
+    private final Clock clock;
 
     public PlaceService(PlaceRepository placeRepository, SourceLinkRepository sourceLinkRepository,
                         UserRepository userRepository, PlanNodeRepository planNodeRepository,
                         PlanAlternativeRepository planAlternativeRepository, PlanStayRepository planStayRepository,
                         PlaceValidator placeValidator, ObjectMapper objectMapper,
-                        PlaceImageArchiver imageArchiver) {
+                        PlaceImageArchiver imageArchiver, Clock clock) {
         this.placeRepository = placeRepository;
         this.sourceLinkRepository = sourceLinkRepository;
         this.userRepository = userRepository;
@@ -68,16 +71,20 @@ public class PlaceService {
         this.placeValidator = placeValidator;
         this.objectMapper = objectMapper;
         this.imageArchiver = imageArchiver;
+        this.clock = clock;
     }
 
     /**
      * POST /places. 형식이 틀린 카드가 한 장이라도 있으면 한 장도 저장하지 않아요(모두 검사한 뒤 저장).
      * AI 카드(sourceLinkId 있음) 중 Places 보강을 못 해 필수 항목이 빈 카드는 빼고 나머지만 저장하고 skipped로 알려요.
      * 직접 추가한 카드(S3-3)는 사용자가 채운 값이라 필수 항목이 비면 지금처럼 400이에요.
+     * Google 값은 장소 ID와 좌표만 저장해요(12-24 STO-05). 주소·영업시간·리뷰 수는 요청에 있어도 버려요.
+     * 좌표는 받은 시각을 같이 적고, 분석이 끝난 지 30일 지난 초안의 좌표는 버려요(갱신 작업이 다시 받아요).
      */
     @Transactional
     public PlaceCreateResponse createPlaces(Long userId, PlaceCreateRequest request) {
         User user = userRepository.getReferenceById(userId);
+        LocalDateTime now = LocalDateTime.now(clock);
         List<PendingCard> pending = new ArrayList<>();
         List<PlaceCreateResponse.Skipped> skipped = new ArrayList<>();
         for (int index = 0; index < request.places().size(); index++) {
@@ -86,11 +93,16 @@ public class PlaceService {
                 throw new BusinessException(ErrorCode.INVALID_INPUT);
             }
             SourceLink sourceLink = getOwnedSourceLink(userId, card.sourceLinkId());
-            PlaceContent content = toContent(card);
+            PlaceContent content = toContent(card).withoutGoogleContent();
             if (sourceLink == null) {
                 placeValidator.validate(content, false);
-                pending.add(new PendingCard(null, content));
+                pending.add(new PendingCard(null, content, coordinatesFetchedAt(content, now)));
                 continue;
+            }
+            // 분석 카드의 좌표는 분석이 끝날 때 받은 값이에요. 끝난 지 30일이 지났으면 쓰지 않아요.
+            LocalDateTime analyzedAt = sourceLink.getUpdatedAt();
+            if (analyzedAt == null || analyzedAt.isBefore(Place.coordinateCutoff(now))) {
+                content = content.withoutCoordinates();
             }
             placeValidator.validateFormat(content, true);
             List<String> missingFields = placeValidator.missingRequiredFields(content);
@@ -99,14 +111,16 @@ public class PlaceService {
                         index, sourceLink.getSourceLinkId(), content.name(), missingFields));
                 continue;
             }
-            pending.add(new PendingCard(sourceLink, content));
+            pending.add(new PendingCard(sourceLink, content, coordinatesFetchedAt(content, analyzedAt)));
         }
         // 모든 카드가 검사를 통과한 뒤에만 사진을 옮겨요. 같은 링크의 카드는 사진이 같아서 한 번만 옮겨요 (#87)
         Map<String, String> archivedUrls = new HashMap<>();
         List<Place> places = pending.stream().map(card -> {
             String imageUrl = card.content().imageUrl();
             String archived = imageUrl == null ? null : archivedUrls.computeIfAbsent(imageUrl, imageArchiver::archive);
-            return Place.create(user, card.sourceLink(), card.content().withImageUrl(archived));
+            Place place = Place.create(user, card.sourceLink(), card.content().withImageUrl(archived));
+            place.recordCoordinates(card.content().latitude(), card.content().longitude(), card.coordinatesFetchedAt());
+            return place;
         }).toList();
         List<PlaceCreateResponse.Item> saved = placeRepository.saveAll(places).stream()
                 .map(PlaceCreateResponse.Item::from)
@@ -115,19 +129,27 @@ public class PlaceService {
     }
 
     /** 검사를 통과해 저장을 기다리는 카드 */
-    private record PendingCard(SourceLink sourceLink, PlaceContent content) { }
+    private record PendingCard(SourceLink sourceLink, PlaceContent content, LocalDateTime coordinatesFetchedAt) { }
+
+    /** Google 장소 ID가 있는 카드의 좌표는 Google 좌표라 받은 시각을 적어요. ID가 없으면 사용자가 넣은 좌표예요. */
+    private static LocalDateTime coordinatesFetchedAt(PlaceContent content, LocalDateTime fetchedAt) {
+        return content.hasGooglePlaceId() ? fetchedAt : null;
+    }
 
     /**
      * GET /places. categoryCounts는 category 필터와 관계없이 세고 반경 필터는 적용해요(decisions #11).
-     * 반경 필터는 좌표가 있는 카드만 대상이에요.
+     * 반경 필터는 좌표가 있는 카드만 대상이에요. 30일 지난 Google 좌표는 DB 조회에서부터 빼요(12-24 STO-05).
      */
     public PlaceListResponse getPlaces(Long userId, PlaceListRequest request) {
         validateListRequest(request);
-        List<Place> places = placeRepository.findAllByUser_UserIdOrderByCreatedAtDescPlaceIdDesc(userId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<Place> places;
         if (request.hasRadiusFilter()) {
-            places = places.stream()
-                    .filter(place -> isWithinRadius(place, request.latitude(), request.longitude(), request.radiusM()))
+            places = placeRepository.findAllWithFreshCoordinates(userId, Place.coordinateCutoff(now)).stream()
+                    .filter(place -> isWithinRadius(place, now, request.latitude(), request.longitude(), request.radiusM()))
                     .toList();
+        } else {
+            places = placeRepository.findAllByUser_UserIdOrderByCreatedAtDescPlaceIdDesc(userId);
         }
 
         Map<Category, Long> categoryCounts = new EnumMap<>(Category.class);
@@ -143,20 +165,22 @@ public class PlaceService {
         List<PlaceListResponse.Item> pageItems = places.stream()
                 .skip(from)
                 .limit(request.size())
-                .map(PlaceListResponse.Item::from)
+                .map(place -> PlaceListResponse.Item.from(place, now))
                 .toList();
         return new PlaceListResponse(pageItems, categoryCounts, request.page(), request.size(), places.size());
     }
 
     /** GET /places/{placeId} */
     public PlaceResponse getPlace(Long userId, Long placeId) {
-        return PlaceResponse.from(getOwnedPlace(userId, placeId));
+        return PlaceResponse.from(getOwnedPlace(userId, placeId), LocalDateTime.now(clock));
     }
 
     /**
      * PATCH /places/{placeId}. JSON에 들어온 필드만 바꾸고 null로 온 필드는 비워요.
      * 합친 결과로 저장 때와 같은 검사를 해요. sourceLinkId는 바꾸지 않아요(들어와도 무시).
      * 계획(노드·플랜B·숙소)에 쓰인 카드는 카테고리를 바꿀 수 없어요. 같은 카테고리로 보내는 건 통과.
+     * 사용자가 고친 주소·영업시간은 사용자 값이라 저장해요. 리뷰 수는 Google 값뿐이라 들어와도 무시해요(12-24 STO-05).
+     * 장소 ID나 좌표가 바뀌면 장소 검색에서 새로 고른 값이라 지금 시각을 좌표 받은 시각으로 적어요.
      */
     @Transactional
     public PlaceResponse modifyPlace(Long userId, Long placeId, JsonNode body) {
@@ -176,9 +200,16 @@ public class PlaceService {
         if (merged.category() != place.getCategory() && isUsedInPlan(placeId)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
+        PlaceContent before = place.toContent();
+        LocalDateTime previousFetchedAt = place.getCoordinatesFetchedAt();
         place.update(merged);
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean locationChanged = !Objects.equals(before.googlePlaceId(), merged.googlePlaceId())
+                || !sameDecimal(before.latitude(), merged.latitude()) || !sameDecimal(before.longitude(), merged.longitude());
+        place.recordCoordinates(merged.latitude(), merged.longitude(),
+                locationChanged ? coordinatesFetchedAt(merged, now) : previousFetchedAt);
         placeRepository.flush(); // updatedAt을 응답에 바로 담으려고 여기서 반영해요
-        return PlaceResponse.from(place);
+        return PlaceResponse.from(place, now);
     }
 
     /**
@@ -203,7 +234,7 @@ public class PlaceService {
         }
         placeRepository.flush();
 
-        place.moveToTrash(LocalDateTime.now());
+        place.moveToTrash(LocalDateTime.now(clock));
     }
 
     /** GET /users/me의 보관함 카드 수 (BE 1이 씀). 교통·팁 포함 */
@@ -251,12 +282,16 @@ public class PlaceService {
         }
     }
 
-    private boolean isWithinRadius(Place place, double latitude, double longitude, int radiusM) {
-        if (place.getLatitude() == null || place.getLongitude() == null) {
+    private boolean isWithinRadius(Place place, LocalDateTime now, double latitude, double longitude, int radiusM) {
+        if (!place.hasFreshCoordinates(now)) {
             return false;
         }
         return Haversine.distanceM(latitude, longitude,
                 place.getLatitude().doubleValue(), place.getLongitude().doubleValue()) <= radiusM;
+    }
+
+    private static boolean sameDecimal(BigDecimal a, BigDecimal b) {
+        return a == null ? b == null : b != null && a.compareTo(b) == 0;
     }
 
     private PlaceContent toContent(PlaceCardRequest card) {
@@ -281,7 +316,7 @@ public class PlaceService {
                 pick(body, "sourceTimestampSec", patch.sourceTimestampSec(), old.sourceTimestampSec()),
                 pick(body, "keyPoints", patch.keyPoints(), old.keyPoints()),
                 pick(body, "priceText", patch.priceText(), old.priceText()),
-                pick(body, "reviewCount", patch.reviewCount(), old.reviewCount()),
+                old.reviewCount(), // Google 값뿐이라 고칠 수 없어요 (12-24 STO-05)
                 pick(body, "openingHours", patch.openingHours(), old.openingHours()),
                 pick(body, "accessText", patch.accessText(), old.accessText()),
                 pick(body, "memo", patch.memo(), old.memo()),

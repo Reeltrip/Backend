@@ -35,13 +35,18 @@ public class PlaceValidator {
     }
 
     /**
-     * 카테고리별 필수 항목 중 빈 것을 JSON 필드 이름으로 돌려줘요. 장소 카드는 주소·좌표, 교통·팁은 세부유형·적용지역.
+     * 카테고리별 필수 항목 중 빈 것을 JSON 필드 이름으로 돌려줘요. 교통·팁은 세부유형·적용지역.
+     * 장소 카드는 Google 장소 ID가 있으면 더 요구하지 않아요(12-24 STO-05). 주소는 저장하지 않고 상세에서 불러오고,
+     * 좌표는 30일 지난 초안이면 비어 있다가 갱신 작업이 채워요. 장소 ID가 없으면 지금처럼 주소·좌표가 필수예요.
      * AI 카드는 Places 보강을 못 하면 이 값들이 비어 있을 수 있어요 (S2-1). 카테고리가 없으면 빈 목록.
      */
     public List<String> missingRequiredFields(PlaceContent content) {
         List<String> missing = new ArrayList<>();
         Category category = content.category();
         if (category == null) {
+            return missing;
+        }
+        if (category.isPlace() && content.hasGooglePlaceId()) {
             return missing;
         }
         if (category.isPlace()) {

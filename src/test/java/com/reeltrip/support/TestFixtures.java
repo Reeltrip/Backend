@@ -6,13 +6,27 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.reeltrip.domain.place.entity.Category;
+import com.reeltrip.domain.place.entity.Place;
 import com.reeltrip.domain.place.entity.PlaceContent;
+import com.reeltrip.domain.source.entity.SourceLink;
 import com.reeltrip.domain.user.entity.User;
 
 /** 테스트에서 같이 쓰는 데이터 만들기. 팀원은 필요하면 자기 테스트 폴더에 따로 만들어 써요. */
 public final class TestFixtures {
 
     private TestFixtures() {
+    }
+
+    /**
+     * Place.create와 같고, 장소 ID가 있는 카드의 좌표는 방금 받은 것으로 적어요 (12-24 STO-05).
+     * 서비스는 저장 때 받은 시각을 적어서, 엔티티를 직접 만드는 테스트도 같은 상태로 맞춰요.
+     */
+    public static Place place(User user, SourceLink sourceLink, PlaceContent content) {
+        Place place = Place.create(user, sourceLink, content);
+        if (content.hasGooglePlaceId()) {
+            place.recordCoordinates(content.latitude(), content.longitude(), LocalDateTime.now());
+        }
+        return place;
     }
 
     public static User user(String email) {

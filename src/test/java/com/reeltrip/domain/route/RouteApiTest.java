@@ -41,8 +41,8 @@ class RouteApiTest {
         // given
         var owner=users.save(TestFixtures.user("route-owner@example.test"));
         var other=users.save(TestFixtures.user("route-other@example.test"));
-        var from=places.save(Place.create(owner,null,TestFixtures.foodContent("출발","후쿠오카")));
-        var to=places.save(Place.create(owner,null,TestFixtures.foodContent("도착","후쿠오카")));
+        var from=places.save(com.reeltrip.support.TestFixtures.place(owner,null,TestFixtures.foodContent("출발","후쿠오카")));
+        var to=places.save(com.reeltrip.support.TestFixtures.place(owner,null,TestFixtures.foodContent("도착","후쿠오카")));
         when(routes.route(any(),any(),any())).thenReturn(new RouteEstimate(Duration.ofMinutes(18),List.of(new RouteEstimate.Segment("WALK",18,null,null))));
         String url="/routes?from="+from.getPlaceId()+"&to="+to.getPlaceId();
         // when / then
@@ -58,7 +58,7 @@ class RouteApiTest {
         var owner=users.save(TestFixtures.user("route-plan-owner@example.test"));
         var viewer=users.save(TestFixtures.user("route-plan-viewer@example.test"));
         var stranger=users.save(TestFixtures.user("route-plan-stranger@example.test"));
-        var place=places.save(Place.create(owner,null,TestFixtures.foodContent("공유 카드","후쿠오카")));
+        var place=places.save(com.reeltrip.support.TestFixtures.place(owner,null,TestFixtures.foodContent("공유 카드","후쿠오카")));
         var date=LocalDate.of(2026,11,14);
         var plan=Plan.create(owner,"여행",date,date,"후쿠오카",null,null,null);
         plan.addMember(owner,PlanRole.OWNER); plan.addMember(viewer,PlanRole.VIEWER); plan.addDay(1,date);

@@ -11,95 +11,110 @@ import com.reeltrip.domain.source.service.PlaceEnrichmentService;
 import com.reeltrip.infra.ai.ExtractionResult;
 import com.reeltrip.infra.ai.PlaceDraft;
 import com.reeltrip.infra.fetcher.FetchedContent;
-import com.reeltrip.infra.map.MapsPlace;
+import com.reeltrip.infra.map.PlaceDetailsClient;
+import com.reeltrip.infra.map.PlaceLocation;
 import com.reeltrip.infra.map.PlacesClient;
 
 class PlaceEnrichmentTest {
     private final PlacesClient places=mock(PlacesClient.class);
+    private final PlaceDetailsClient details=mock(PlaceDetailsClient.class);
     private final FetchedContent content=new FetchedContent(Platform.YOUTUBE,"https://youtu.be/abcDEF12345",null,"https://i.ytimg.com/vi/abcDEF12345/hqdefault.jpg");
 
     @Test @DisplayName("기본 비활성 상태는 Google을 부르지 않고 출처·시점·도시·null을 유지한다.")
     void disabledKeepsDraftAndTrustedSource() {
         // given / when
-        var result=new PlaceEnrichmentService(places,false).enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD))));
+        var result=new PlaceEnrichmentService(places,details,false).enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD))));
         // then
         var card=result.getFirst();
         assertThat(card.sourceLinkId()).isEqualTo(7L); assertThat(card.sourceUrl()).isEqualTo(content.url());
         assertThat(card.sourceTimestampSec()).isEqualTo(42); assertThat(card.city()).isEqualTo("교토");
         assertThat(card.address()).isNull(); assertThat(card.imageUrl()).isEqualTo(content.thumbnailUrl());
-        verifyNoInteractions(places);
+        verifyNoInteractions(places,details);
     }
 
-    @Test @DisplayName("허용된 보강은 장소만 검색하고 교통·팁과 기존 카드 내용을 바꾸지 않는다.")
-    void enrichesOnlyPlaces() throws Exception {
+    @Test @DisplayName("분석 카드에는 Google 장소 ID와 좌표만 채우고 주소·영업시간·리뷰 수·Google 가격은 넣지 않는다 (12-24 STO-05).")
+    void storesOnlyPlaceIdAndCoordinates() throws Exception {
         // given
-        when(places.search(anyString())).thenReturn(List.of(new MapsPlace("id","가게","교토 주소",35.0,135.0,100,List.of("매일 10시"),null,List.of())));
+        when(places.searchIds(anyString())).thenReturn(List.of("ChIJabc","ChIJother"));
+        when(details.findLocation("ChIJabc")).thenReturn(PlaceLocation.found("ChIJabc",35.0,135.0));
         // when
-        var cards=new PlaceEnrichmentService(places,true).enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD),draft(Category.TIP))));
+        var cards=new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD),draft(Category.TIP))));
         // then
-        assertThat(cards.getFirst().address()).isEqualTo("교토 주소"); assertThat(cards.getFirst().name()).isEqualTo("가게");
-        assertThat(cards.getFirst().priceText()).isEqualTo("¥500"); assertThat(cards.get(1).address()).isNull();
-        verify(places,times(1)).search("가게 교토");
+        var food=cards.getFirst();
+        assertThat(food.googlePlaceId()).isEqualTo("ChIJabc");
+        assertThat(food.latitude()).isEqualTo(35.0); assertThat(food.longitude()).isEqualTo(135.0);
+        assertThat(food.address()).isNull(); assertThat(food.openingHours()).isNull(); assertThat(food.reviewCount()).isNull();
+        assertThat(food.name()).isEqualTo("가게"); assertThat(food.priceText()).isEqualTo("¥500");
+        assertThat(cards.get(1).googlePlaceId()).isNull();
+        verify(places,times(1)).searchIds("가게 교토");
+        verify(places,never()).search(anyString());
+        verify(details,times(1)).findLocation("ChIJabc");
+    }
+
+    @Test @DisplayName("AI가 가격을 못 뽑았으면 Google 가격으로 채우지 않고 비워 둔다. 가격은 상세에서 불러온다.")
+    void doesNotFillPriceFromGoogle() throws Exception {
+        // given
+        when(places.searchIds(anyString())).thenReturn(List.of("ChIJabc"));
+        when(details.findLocation("ChIJabc")).thenReturn(PlaceLocation.found("ChIJabc",35.0,135.0));
+        // when
+        var result=new PlaceEnrichmentService(places,details,true).enrich(7L,content,
+                new ExtractionResult("교토",List.of(draft(Category.FOOD,null),draft(Category.FOOD,"¥500"))));
+        // then
+        assertThat(result).extracting(PlaceDraft::priceText).containsExactly(null,"¥500");
+    }
+
+    @Test @DisplayName("가게가 옮겼으면 새 장소 ID로 좌표를 받는다.")
+    void followsMovedPlace() throws Exception {
+        // given
+        when(places.searchIds(anyString())).thenReturn(List.of("ChIJold"));
+        when(details.findLocation("ChIJold")).thenReturn(PlaceLocation.moved("ChIJnew"));
+        when(details.findLocation("ChIJnew")).thenReturn(PlaceLocation.found("ChIJnew",34.0,135.5));
+        // when
+        var card=new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD)))).getFirst();
+        // then
+        assertThat(card.googlePlaceId()).isEqualTo("ChIJnew"); assertThat(card.latitude()).isEqualTo(34.0);
     }
 
     @Test @DisplayName("장소를 못 찾거나 검색이 실패해도 초안은 남긴다.")
     void searchFailureDoesNotLoseCards() throws Exception {
         // given
-        when(places.search(anyString())).thenThrow(new java.io.IOException());
+        when(places.searchIds(anyString())).thenThrow(new java.io.IOException());
         // when / then
-        assertThat(new PlaceEnrichmentService(places,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
-                .hasSize(1).first().extracting(PlaceDraft::address).isNull();
+        assertThat(new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
+                .hasSize(1).first().satisfies(card->{
+                    assertThat(card.googlePlaceId()).isNull(); assertThat(card.latitude()).isNull();
+                });
     }
 
-    @Test @DisplayName("Google 영업시간·주소가 길어도 카드 저장 한도(영업시간 100자·주소 255자)에 맞춰 넣는다.")
-    void enrichedValuesFitCardLimits() throws Exception {
-        // given: 요일별 영업시간 7줄(합치면 100자를 훌쩍 넘음)과 아주 긴 주소
-        var week=List.of("월요일: 오전 11:00~오후 10:00","화요일: 오전 11:00~오후 10:00","수요일: 오전 11:00~오후 10:00",
-                "목요일: 오전 11:00~오후 10:00","금요일: 오전 11:00~오후 11:00","토요일: 오전 10:00~오후 11:00","일요일: 오전 10:00~오후 9:00");
-        when(places.search(anyString())).thenReturn(List.of(new MapsPlace("id","가게","가".repeat(300),35.0,135.0,10,week,null,List.of())));
-        // when
-        var card=new PlaceEnrichmentService(places,true).enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD)))).getFirst();
-        // then: 요일 중간에서 끊지 않고, 줄였다는 표시를 붙임
-        assertThat(card.openingHours()).hasSizeLessThanOrEqualTo(100).startsWith("월요일: 오전 11:00~오후 10:00").endsWith("…");
-        assertThat(card.openingHours().substring(0,card.openingHours().length()-1)).endsWith("10:00");
-        assertThat(card.address()).hasSizeLessThanOrEqualTo(255);
-    }
-
-    @Test @DisplayName("AI가 가격을 못 뽑았으면 Google 가격으로 채우고, 뽑았으면 그 값을 그대로 둔다. 숙소는 항상 비운다.")
-    void fillsMissingPriceFromGoogle() throws Exception {
+    @Test @DisplayName("장소 ID를 찾은 뒤 좌표 조회가 429·오류로 실패해도 ID는 남겨, 좌표 없이 저장되고 갱신 작업이 채우게 한다.")
+    void locationFailureKeepsPlaceId() throws Exception {
         // given
-        when(places.search(anyString())).thenReturn(List.of(new MapsPlace("id","가게","교토 주소",35.0,135.0,100,List.of(),null,List.of(),"¥1,000~2,000")));
-        var cards=List.of(draft(Category.FOOD,null),draft(Category.FOOD,"¥500"),draft(Category.STAY,null));
-        // when
-        var result=new PlaceEnrichmentService(places,true).enrich(7L,content,new ExtractionResult("교토",cards));
-        // then
-        assertThat(result).extracting(PlaceDraft::priceText).containsExactly("¥1,000~2,000","¥500",null);
+        when(places.searchIds(anyString())).thenReturn(List.of("ChIJabc"));
+        when(details.findLocation("ChIJabc")).thenThrow(new com.reeltrip.infra.map.PlacesQuotaExceededException(true));
+        // when / then
+        assertThat(new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
+                .first().satisfies(card->{ assertThat(card.googlePlaceId()).isEqualTo("ChIJabc"); assertThat(card.latitude()).isNull(); });
+        // given: 그 밖의 오류
+        reset(details); when(details.findLocation("ChIJabc")).thenThrow(new java.io.IOException("500"));
+        // when / then
+        assertThat(new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
+                .first().satisfies(card->assertThat(card.googlePlaceId()).isEqualTo("ChIJabc"));
     }
 
-    @Test @DisplayName("Google 가격 문구가 카드 한도(50자)를 넘으면 줄여서 넣는다.")
-    void longGooglePriceFitsCardLimit() throws Exception {
+    @Test @DisplayName("Google이 찾은 장소 ID를 모른다고(404) 하면 지금처럼 ID 없이 초안만 남긴다.")
+    void notFoundDropsPlaceId() throws Exception {
         // given
-        when(places.search(anyString())).thenReturn(List.of(new MapsPlace("id","가게","교토 주소",35.0,135.0,100,List.of(),null,List.of(),"9".repeat(80))));
-        // when
-        var card=new PlaceEnrichmentService(places,true).enrich(7L,content,new ExtractionResult("교토",List.of(draft(Category.FOOD,null)))).getFirst();
-        // then
-        assertThat(card.priceText()).hasSizeLessThanOrEqualTo(50).endsWith("…");
-    }
-
-    private static PlaceDraft draft(Category category,String priceText) {
-        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
-                List.of("여행"),priceText,null,null,null,null,null,null,null,null,null,null,null);
-    }
-
-    private static PlaceDraft draft(Category category) {
-        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
-                List.of("여행"),"¥500",null,null,null,null,null,null,null,null,null,null,null);
+        when(places.searchIds(anyString())).thenReturn(List.of("ChIJgone"));
+        when(details.findLocation("ChIJgone")).thenReturn(PlaceLocation.notFound());
+        // when / then
+        assertThat(new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
+                .first().satisfies(card->{ assertThat(card.googlePlaceId()).isNull(); assertThat(card.latitude()).isNull(); });
     }
 
     @Test @DisplayName("장소 사진을 못 찾으면 유튜브 썸네일만 대신 쓰고, 인스타·네이버 사진은 카드에 넣지 않는다 (12-21 STO-02).")
     void onlyYoutubeThumbnailFillsMissingImage() {
         // given: 같은 초안을 유튜브·인스타·네이버 링크에서 받음
-        var service=new PlaceEnrichmentService(places,false);
+        var service=new PlaceEnrichmentService(places,details,false);
         var instagram=new FetchedContent(Platform.INSTAGRAM,"https://www.instagram.com/reel/ABC/","캡션","https://scontent.cdninstagram.com/v/1.jpg?oe=1");
         var naver=new FetchedContent(Platform.NAVER_BLOG,"https://blog.naver.com/a/1","본문","https://blogthumb.pstatic.net/1.jpg");
         // when
@@ -110,5 +125,15 @@ class PlaceEnrichmentTest {
         assertThat(fromYoutube.imageUrl()).isEqualTo(content.thumbnailUrl());
         assertThat(fromInstagram).extracting(PlaceDraft::imageUrl).containsOnlyNulls();
         assertThat(fromNaver.imageUrl()).isNull();
+    }
+
+    private static PlaceDraft draft(Category category,String priceText) {
+        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
+                List.of("여행"),priceText,null,null,null,null,null,null,null,null,null,null,null);
+    }
+
+    private static PlaceDraft draft(Category category) {
+        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
+                List.of("여행"),"¥500",null,null,null,null,null,null,null,null,null,null,null);
     }
 }

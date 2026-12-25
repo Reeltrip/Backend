@@ -42,9 +42,9 @@ class RoutePolylineApiTest {
     void returnsPolyline() throws Exception {
         // given
         var owner = users.save(TestFixtures.user("route-polyline@example.test"));
-        var from = places.save(Place.create(owner, null, TestFixtures.foodContent("출발", "후쿠오카")));
-        var to = places.save(Place.create(owner, null, TestFixtures.foodContent("도착", "후쿠오카")));
-        var other = places.save(Place.create(owner, null, TestFixtures.foodContent("다른 곳", "후쿠오카")));
+        var from = places.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("출발", "후쿠오카")));
+        var to = places.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("도착", "후쿠오카")));
+        var other = places.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("다른 곳", "후쿠오카")));
         String bearer = "Bearer " + jwt.createAccessToken(owner.getUserId());
         var segments = List.of(new RouteEstimate.Segment("WALK", 18, null, null));
         when(routes.route(any(), any(), any()))

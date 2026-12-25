@@ -64,7 +64,7 @@ class PlanCityMatchTest {
         // 카드 도시는 "후쿠오카" (PlanEditFixtures 기본값)
         food = placeRepository.save(PlanEditFixtures.place(owner, Category.FOOD, "이치란"));
         tip = placeRepository.save(PlanEditFixtures.place(owner, Category.TIP, "지하철 1일권"));
-        placeRepository.save(Place.create(owner, null, new PlaceContent(Category.FOOD, "다른 도시 가게", "大阪市",
+        placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, new PlaceContent(Category.FOOD, "다른 도시 가게", "大阪市",
                 new BigDecimal("34.6687"), new BigDecimal("135.5013"), null, "오사카", "https://storage.googleapis.com/test.jpg",
                 null, null, List.of(), null, null, null, null, null, null, null, null, null, null, null, null)));
         // 계획 도시는 도시 검색에서 고른 "후쿠오카시"

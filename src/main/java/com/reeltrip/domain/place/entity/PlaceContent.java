@@ -38,4 +38,27 @@ public record PlaceContent(
                 sourceTimestampSec, keyPoints, priceText, reviewCount, openingHours, accessText, memo, subType,
                 applicableRegion, cost, benefit, method, placeText, caution);
     }
+
+    /**
+     * Google에서 온 값 중 저장하면 안 되는 것을 비운 복사본 (12-24 STO-05, Maps 약관 3.2.3(b)).
+     * 리뷰 수는 Google 값뿐이라 항상 비워요. 장소 ID가 있는 카드의 주소·영업시간은 장소 검색·분석 보강이 넣은
+     * Google 값이라 비워요(상세 화면이 GET /places/{placeId}/google-details로 그때그때 불러와요).
+     */
+    public PlaceContent withoutGoogleContent() {
+        boolean fromGoogle = googlePlaceId != null && !googlePlaceId.isBlank();
+        return new PlaceContent(category, name, fromGoogle ? null : address, latitude, longitude, googlePlaceId, city,
+                imageUrl, sourceUrl, sourceTimestampSec, keyPoints, priceText, null, fromGoogle ? null : openingHours,
+                accessText, memo, subType, applicableRegion, cost, benefit, method, placeText, caution);
+    }
+
+    /** 좌표만 비운 복사본 (30일 지난 분석 초안의 좌표를 버릴 때) */
+    public PlaceContent withoutCoordinates() {
+        return new PlaceContent(category, name, address, null, null, googlePlaceId, city, imageUrl, sourceUrl,
+                sourceTimestampSec, keyPoints, priceText, reviewCount, openingHours, accessText, memo, subType,
+                applicableRegion, cost, benefit, method, placeText, caution);
+    }
+
+    public boolean hasGooglePlaceId() {
+        return googlePlaceId != null && !googlePlaceId.isBlank();
+    }
 }

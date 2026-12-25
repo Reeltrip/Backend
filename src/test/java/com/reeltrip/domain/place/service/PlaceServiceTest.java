@@ -122,12 +122,12 @@ class PlaceServiceTest {
         save(PlaceTestFixtures.placeAt(Category.FOOD, "라멘", 33.59, 130.42));
         save(PlaceTestFixtures.tip("환전"));
         User other = userRepository.save(TestFixtures.user("place-service-other@test.com"));
-        placeRepository.save(Place.create(other, null, PlaceTestFixtures.tip("남의 팁")));
+        placeRepository.save(com.reeltrip.support.TestFixtures.place(other, null, PlaceTestFixtures.tip("남의 팁")));
         // when / then
         assertThat(placeService.countPlaces(me.getUserId())).isEqualTo(2);
     }
 
     private Place save(PlaceContent content) {
-        return placeRepository.save(Place.create(me, null, content));
+        return placeRepository.save(com.reeltrip.support.TestFixtures.place(me, null, content));
     }
 }

@@ -98,11 +98,11 @@ class UserMeApiTest {
     @DisplayName("내 장소·팁 카드와 OWNER·EDITOR·VIEWER 계획만 세고 다른 회원 데이터는 빼준다.")
     void profileCountsOnlyOwnCardsAndJoinedPlans() throws Exception {
         // given
-        places.save(Place.create(member, null, TestFixtures.foodContent("내 장소", "후쿠오카")));
-        places.save(Place.create(member, null, new PlaceContent(Category.TIP, "환전", null, null, null, null,
+        places.save(com.reeltrip.support.TestFixtures.place(member, null, TestFixtures.foodContent("내 장소", "후쿠오카")));
+        places.save(com.reeltrip.support.TestFixtures.place(member, null, new PlaceContent(Category.TIP, "환전", null, null, null, null,
                 "후쿠오카", null, null, null, List.of(), null, null, null, null, null,
                 "환전", "후쿠오카", null, null, null, null, null)));
-        places.save(Place.create(other, null, TestFixtures.foodContent("다른 회원 장소", "후쿠오카")));
+        places.save(com.reeltrip.support.TestFixtures.place(other, null, TestFixtures.foodContent("다른 회원 장소", "후쿠오카")));
         savePlan(member, "내 여행", null);
         savePlan(other, "편집 여행", PlanRole.EDITOR);
         savePlan(other, "읽기 여행", PlanRole.VIEWER);

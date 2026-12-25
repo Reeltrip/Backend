@@ -106,11 +106,11 @@ class PlanServiceTest {
     @DisplayName("계획을 만들면 내 보관함에서 같은 도시의 장소 카드만 센다(교통·팁, 다른 도시, 남의 카드는 빼고).")
     void createPlan_countsCityPlaceCards() {
         // given: 후쿠오카 장소 카드 2장 + 후쿠오카 팁 1장 + 오사카 카드 1장 + 남의 후쿠오카 카드 1장
-        placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
-        placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
-        placeRepository.save(Place.create(owner, null, tipContent("지하철 1일권", "후쿠오카")));
-        placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("킨류", "오사카")));
-        placeRepository.save(Place.create(friend, null, TestFixtures.foodContent("우동 타이라", "후쿠오카")));
+        placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
+        placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
+        placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, tipContent("지하철 1일권", "후쿠오카")));
+        placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("킨류", "오사카")));
+        placeRepository.save(com.reeltrip.support.TestFixtures.place(friend, null, TestFixtures.foodContent("우동 타이라", "후쿠오카")));
         // when
         PlanCreateResponse response = planService.createPlan(owner.getUserId(),
                 createRequest("후쿠오카", TestFixtures.date(11, 14), TestFixtures.date(11, 16)));
@@ -136,8 +136,8 @@ class PlanServiceTest {
         // given: 3일 계획에서 1일차 완성, 2일차에 노드 2개(순서 0번 카드의 사진이 커버)
         LocalDate today = LocalDate.now(clock);
         Plan plan = savePlan(owner, "후쿠오카", today, today.plusDays(2));
-        Place first = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
-        Place second = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
+        Place first = placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
+        Place second = placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
         plan.getDays().get(0).changeCompleted(true);
         plan.getDays().get(1).addNode(second, 1);
         plan.getDays().get(1).addNode(first, 0);
@@ -219,8 +219,8 @@ class PlanServiceTest {
     void modifyPlan_shrinkPeriod_removesDaysAndNodes() {
         // given: 3일 계획. 1·2일차는 완성, 3일차에 노드(플랜B 포함)와 구역
         Plan plan = savePlan(owner, "후쿠오카", TestFixtures.date(11, 14), TestFixtures.date(11, 16));
-        Place ramen = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
-        Place other = placeRepository.save(Place.create(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
+        Place ramen = placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
+        Place other = placeRepository.save(com.reeltrip.support.TestFixtures.place(owner, null, TestFixtures.foodContent("이치란", "후쿠오카")));
         plan.getDays().get(0).changeCompleted(true);
         plan.getDays().get(1).changeCompleted(true);
         PlanDay lastDay = plan.getDays().get(2);
@@ -294,9 +294,9 @@ class PlanServiceTest {
     void copyPlan_copiesStructure() {
         // given: 친구가 읽기 전용으로 공유한 완성 계획
         Plan source = savePlan(friend, "후쿠오카", TestFixtures.date(11, 14), TestFixtures.date(11, 15));
-        Place ramen = placeRepository.save(Place.create(friend, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
-        Place other = placeRepository.save(Place.create(friend, null, TestFixtures.foodContent("이치란", "후쿠오카")));
-        Place hotel = placeRepository.save(Place.create(friend, null, TestFixtures.foodContent("호텔", "후쿠오카")));
+        Place ramen = placeRepository.save(com.reeltrip.support.TestFixtures.place(friend, null, TestFixtures.foodContent("하카타 잇소", "후쿠오카")));
+        Place other = placeRepository.save(com.reeltrip.support.TestFixtures.place(friend, null, TestFixtures.foodContent("이치란", "후쿠오카")));
+        Place hotel = placeRepository.save(com.reeltrip.support.TestFixtures.place(friend, null, TestFixtures.foodContent("호텔", "후쿠오카")));
         PlanDay day1 = source.getDays().get(0);
         day1.addArea("하카타", null, null);
         day1.addNode(other, 1);

@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
@@ -50,4 +51,20 @@ public interface SourceLinkRepository extends JpaRepository<SourceLink, Long> {
             + " order by source_link_id limit :limit for update skip locked", nativeQuery = true)
     List<SourceLink> findLeaseExpiredForUpdateSkipLocked(@Param("now") LocalDateTime now,
             @Param("legacyCutoff") LocalDateTime legacyCutoff, @Param("limit") int limit);
+
+    /**
+     * 분석이 끝난 지 30일 지난 초안 중 좌표 키가 남은 링크 (12-24 STO-05). 좌표 키를 지우면 다시 걸리지 않아요.
+     * 분석이 끝난 시각은 DONE 뒤로 바뀌지 않는 updated_at으로 봐요.
+     */
+    @Query(value = "select source_link_id from source_link where status = 'DONE' and updated_at < :cutoff"
+            + " and draft_json like '%\"latitude\"%' order by source_link_id limit :limit", nativeQuery = true)
+    List<Long> findIdsWithExpiredDraftCoordinates(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
+
+    @Query(value = "select draft_json from source_link where source_link_id = :id", nativeQuery = true)
+    Optional<String> findDraftJson(@Param("id") Long id);
+
+    /** 초안 JSON만 바꿔요. updated_at은 분석이 끝난 시각이라 건드리지 않아요. */
+    @Modifying
+    @Query(value = "update source_link set draft_json = :draftJson where source_link_id = :id", nativeQuery = true)
+    int replaceDraftJson(@Param("id") Long id, @Param("draftJson") String draftJson);
 }

@@ -1,5 +1,6 @@
 package com.reeltrip.domain.plan.dto;
 
+import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -59,11 +60,12 @@ public record PlanDetailResponse(
     public record Tip(Long placeId, Category category, String name, String imageUrl) {
     }
 
-    public static PlanDetailResponse of(Plan plan, PlanRole role, List<Place> tipPlaces) {
-        List<Stay> stays = plan.getStays().stream().map(PlanDetailResponse::toStay).toList();
+    /** now: 30일 지난 Google 좌표를 null로 내리는 기준 시각 (12-24 STO-05) */
+    public static PlanDetailResponse of(Plan plan, PlanRole role, List<Place> tipPlaces, LocalDateTime now) {
+        List<Stay> stays = plan.getStays().stream().map(stay -> toStay(stay, now)).toList();
         List<Day> days = plan.getDays().stream()
                 .sorted(Comparator.comparingInt(PlanDay::getDayNumber))
-                .map(PlanDetailResponse::toDay)
+                .map(day -> toDay(day, now))
                 .toList();
         List<Tip> tips = tipPlaces.stream()
                 .sorted(Comparator.comparing(Place::getPlaceId))
@@ -74,31 +76,31 @@ public record PlanDetailResponse(
                 stays, days, tips);
     }
 
-    private static Stay toStay(PlanStay stay) {
+    private static Stay toStay(PlanStay stay, LocalDateTime now) {
         Place place = stay.getPlace();
         return new Stay(stay.getPlanStayId(), place.getPlaceId(), place.getName(),
-                toDouble(place.getLatitude()), toDouble(place.getLongitude()), place.getGooglePlaceId());
+                toDouble(place.freshLatitude(now)), toDouble(place.freshLongitude(now)), place.getGooglePlaceId());
     }
 
-    private static Day toDay(PlanDay day) {
+    private static Day toDay(PlanDay day, LocalDateTime now) {
         List<Area> areas = day.getAreas().stream()
                 .sorted(Comparator.comparingInt(PlanDayArea::getOrderIndex))
                 .map(area -> new Area(area.getName(), toDouble(area.getLatitude()), toDouble(area.getLongitude())))
                 .toList();
         List<Node> nodes = day.getNodes().stream()
                 .sorted(Comparator.comparingInt(PlanNode::getOrderIndex))
-                .map(PlanDetailResponse::toNode)
+                .map(node -> toNode(node, now))
                 .toList();
         return new Day(day.getPlanDayId(), day.getDayNumber(), day.getDate(), day.isCompleted(), areas, nodes);
     }
 
-    private static Node toNode(PlanNode node) {
+    private static Node toNode(PlanNode node, LocalDateTime now) {
         Place place = node.getPlace();
         List<Alternative> alternatives = node.getAlternatives().stream()
                 .map(PlanDetailResponse::toAlternative)
                 .toList();
         return new Node(node.getPlanNodeId(), node.getOrderIndex(), place.getPlaceId(), place.getCategory(),
-                place.getName(), toDouble(place.getLatitude()), toDouble(place.getLongitude()),
+                place.getName(), toDouble(place.freshLatitude(now)), toDouble(place.freshLongitude(now)),
                 place.getImageUrl(), alternatives, place.getGooglePlaceId());
     }
 

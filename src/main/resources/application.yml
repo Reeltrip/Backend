@@ -74,6 +74,15 @@ app:
   maps:
     # 2026-11-16: 저장 허용 예외 확인 전 영구 보강은 기본 비활성으로 유지해요.
     persist-enrichment: ${MAPS_PERSIST_ENRICHMENT:true}
+  places:
+    # 12-24 STO-05: Google 좌표는 30일까지만 둬요(Maps SST §15.3). 10분마다 30일 지난 좌표를 지우고 27일 지난 좌표를 다시 받아요.
+    coordinate-refresh:
+      enabled: ${PLACES_COORDINATE_REFRESH_ENABLED:true}
+      # 인스턴스별 하루 Place Details 호출 한도(Essentials SKU). 비용 상한이에요.
+      daily-limit: ${PLACES_COORDINATE_REFRESH_DAILY_LIMIT:2000}
+      interval: PT10M
+    coordinate-purge:
+      enabled: ${PLACES_COORDINATE_PURGE_ENABLED:true}
   auth:
     dev-login:
       enabled: ${DEV_LOGIN_ENABLED:false}
