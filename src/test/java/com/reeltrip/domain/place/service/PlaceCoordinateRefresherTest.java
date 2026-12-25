@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -43,6 +45,7 @@ import com.reeltrip.domain.user.repository.UserRepository;
 import com.reeltrip.infra.map.PlaceDetailsClient;
 import com.reeltrip.infra.map.PlaceLocation;
 import com.reeltrip.infra.map.PlacesClient;
+import com.reeltrip.infra.map.PlacesQuotaExceededException;
 import com.reeltrip.support.TestFixtures;
 
 import jakarta.persistence.EntityManager;
@@ -174,6 +177,60 @@ class PlaceCoordinateRefresherTest {
     }
 
     @Test
+    @DisplayName("하루 할당량 429를 받으면 남은 갱신을 태평양 시간 자정까지 멈추고, 30일 지난 좌표 정리는 계속 돈다.")
+    void dailyQuotaPausesRefreshUntilPacificMidnight() throws Exception {
+        // given: 갱신 대상 두 장
+        Place first = card(active, "ChIJquotaA", NOW.minusDays(28));
+        Place second = card(active, "ChIJquotaB", NOW.minusDays(28));
+        when(details.findLocation(anyString())).thenThrow(new PlacesQuotaExceededException(true));
+        MutableClock clock = new MutableClock(NOW.atZone(SEOUL).toInstant());
+        PlaceCoordinateRefresher refresher = refresherWith(clock);
+        // when
+        int calls = refresher.runOnce();
+        // then: 첫 장에서 멈추고 둘째 장은 부르지 않아요. 두 장 모두 바로 놓아줘요
+        assertThat(calls).isEqualTo(1);
+        verify(details, times(1)).findLocation(anyString());
+        // NOW(서울 12-24 12:00) = 태평양 12-23 19:00 → 다음 자정은 12-24 00:00 PST = 서울 12-24 17:00
+        assertThat(refresher.nextQuotaReset()).isEqualTo(LocalDateTime.of(2026, 12, 24, 17, 0).atZone(SEOUL).toInstant());
+
+        // given: 멈춘 동안 30일이 지난 카드가 생겨도
+        Place expired = card(resting, "ChIJquotaExpired", NOW.minusDays(31));
+        // when: 4시간 59분 뒤 (아직 자정 전)
+        clock.at(LocalDateTime.of(2026, 12, 24, 16, 59));
+        refresher.runOnce();
+        // then: 갱신은 안 부르고 정리는 해요
+        verify(details, times(1)).findLocation(anyString());
+        assertThat(reload(expired).getLatitude()).isNull();
+
+        // when: 태평양 자정이 지나면
+        reset(details);
+        when(details.findLocation(anyString())).thenReturn(PlaceLocation.found("ChIJx", 33.0, 130.0));
+        clock.at(LocalDateTime.of(2026, 12, 24, 17, 1));
+        refresher.runOnce();
+        // then: 두 장 모두 다시 받아요
+        assertThat(reload(first).getCoordinatesFetchedAt()).isEqualTo(LocalDateTime.of(2026, 12, 24, 17, 1));
+        assertThat(reload(second).getCoordinatesFetchedAt()).isEqualTo(LocalDateTime.of(2026, 12, 24, 17, 1));
+    }
+
+    @Test
+    @DisplayName("분당 한도 429는 이번 회차만 멈추고 다음 회차에 이어서 받는다.")
+    void perMinuteQuotaStopsOnlyThisRun() throws Exception {
+        // given
+        Place place = card(active, "ChIJminute", NOW.minusDays(28));
+        when(details.findLocation("ChIJminute")).thenThrow(new PlacesQuotaExceededException(false))
+                .thenReturn(PlaceLocation.found("ChIJminute", 33.0, 130.0));
+        MutableClock clock = new MutableClock(NOW.atZone(SEOUL).toInstant());
+        PlaceCoordinateRefresher refresher = refresherWith(clock);
+        // when
+        refresher.runOnce();
+        clock.at(NOW.plusMinutes(10));
+        refresher.runOnce();
+        // then
+        verify(details, times(2)).findLocation("ChIJminute");
+        assertThat(reload(place).getCoordinatesFetchedAt()).isEqualTo(NOW.plusMinutes(10));
+    }
+
+    @Test
     @DisplayName("받은 지 30일 지난 Google 좌표는 휴지통 카드까지 지우고, 장소 ID 없는 사용자 좌표는 그대로 둔다.")
     void purgesExpiredCoordinates() {
         // given
@@ -256,6 +313,39 @@ class PlaceCoordinateRefresherTest {
         Clock clock = Clock.fixed(at.atZone(SEOUL).toInstant(), SEOUL);
         return new PlaceCoordinateRefresher(coordinates, drafts, details, places, transactions, clock,
                 true, true, dailyLimit, Duration.ofMinutes(10), 14);
+    }
+
+    private PlaceCoordinateRefresher refresherWith(Clock clock) {
+        return new PlaceCoordinateRefresher(coordinates, drafts, details, places, transactions, clock,
+                true, true, 2000, Duration.ofMinutes(10), 14);
+    }
+
+    /** 한 작업 인스턴스로 시간을 옮겨 가며 돌리려고 써요(멈춤 상태가 인스턴스 메모리에 있어서). */
+    private static final class MutableClock extends Clock {
+        private Instant instant;
+
+        MutableClock(Instant instant) {
+            this.instant = instant;
+        }
+
+        void at(LocalDateTime seoulTime) {
+            instant = seoulTime.atZone(SEOUL).toInstant();
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return SEOUL;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
     }
 
     private void loggedInAt(User user, LocalDateTime loginAt) {

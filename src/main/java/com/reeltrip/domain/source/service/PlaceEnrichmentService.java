@@ -36,7 +36,7 @@ public class PlaceEnrichmentService {
         var drafts=new ArrayList<PlaceDraft>();
         int attempts=0;
         for(var draft:result.cards()) {
-            PlaceLocation place=null;
+            Located place=null;
             if(enabled && draft.category().isPlace() && attempts<MAX_ENRICHED_CARDS && !Thread.currentThread().isInterrupted()) {
                 attempts++;
                 String city=draft.city()==null?result.city():draft.city();
@@ -52,17 +52,35 @@ public class PlaceEnrichmentService {
         return List.copyOf(drafts);
     }
 
-    /** 첫 검색 결과의 좌표. 가게가 옮겼으면 새 ID로 한 번 더 받아요. 못 찾거나 실패하면 null(초안만 유지). */
-    private PlaceLocation locate(String query) {
+    /**
+     * 첫 검색 결과의 장소 ID와 좌표. 가게가 옮겼으면 새 ID로 한 번 더 받아요.
+     * 좌표 조회가 실패해도(429 등) 찾은 ID는 남겨요. ID가 있으면 주소·좌표 없이 저장되고, 갱신 작업이 나중에 좌표를 채워요.
+     * Google이 그 ID를 모른다고(404) 하거나 검색이 실패하면 null(초안만 유지)이에요.
+     */
+    private Located locate(String query) {
+        String id;
         try {
-            String id=places.searchIds(query.substring(0,Math.min(query.length(),200))).stream().findFirst().orElse(null);
-            if(id==null) { return null; }
-            var location=details.findLocation(id);
-            if(location.status()==PlaceLocation.Status.MOVED) { location=details.findLocation(location.movedPlaceId()); }
-            return location.status()==PlaceLocation.Status.FOUND?location:null;
+            id=places.searchIds(query.substring(0,Math.min(query.length(),200))).stream().findFirst().orElse(null);
         } catch(IOException | RuntimeException ignored) {
             return null; // 정보가 없으면 초안을 유지해요.
         }
+        if(id==null) { return null; }
+        try {
+            var location=details.findLocation(id);
+            if(location.status()==PlaceLocation.Status.MOVED) {
+                id=location.movedPlaceId();
+                location=details.findLocation(id);
+            }
+            if(location.status()==PlaceLocation.Status.FOUND) {
+                return new Located(location.googlePlaceId(),location.latitude(),location.longitude());
+            }
+            return location.status()==PlaceLocation.Status.NOT_FOUND?null:new Located(id,null,null);
+        } catch(IOException | RuntimeException e) {
+            return new Located(id,null,null);
+        }
+    }
+
+    private record Located(String googlePlaceId,Double latitude,Double longitude) {
     }
 
     /**
