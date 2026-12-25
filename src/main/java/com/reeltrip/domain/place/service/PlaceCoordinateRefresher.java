@@ -3,8 +3,10 @@ package com.reeltrip.domain.place.service;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +23,7 @@ import com.reeltrip.domain.source.service.SourceDraftCoordinateCleaner;
 import com.reeltrip.infra.map.PlaceDetailsClient;
 import com.reeltrip.infra.map.PlaceLocation;
 import com.reeltrip.infra.map.PlacesClient;
+import com.reeltrip.infra.map.PlacesQuotaExceededException;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -44,6 +47,8 @@ public class PlaceCoordinateRefresher {
     static final Duration RETRY_AFTER_ERROR = Duration.ofHours(1);
     /** 장소를 다시 찾지 못한 카드는 매번 부르지 않게 하루 쉬어요. */
     static final Duration RETRY_AFTER_NOT_FOUND = Duration.ofDays(1);
+    /** Google 하루 할당량은 태평양 시간 자정에 다시 채워져요. */
+    static final ZoneId QUOTA_RESET_ZONE = ZoneId.of("America/Los_Angeles");
 
     private final PlaceCoordinateRepository coordinates;
     private final SourceDraftCoordinateCleaner drafts;
@@ -61,6 +66,10 @@ public class PlaceCoordinateRefresher {
 
     private LocalDate callDay;
     private int callsToday;
+    /** 하루 할당량 429를 받으면 이 시각(다음 태평양 시간 자정)까지 갱신만 멈춰요. 30일 지난 좌표 정리는 계속 돌아요. */
+    private Instant quotaPausedUntil;
+    /** 이번 회차에 429를 받았는지. 받으면 남은 카드는 부르지 않고 놓아줘요. */
+    private boolean isQuotaHitThisRun;
 
     public PlaceCoordinateRefresher(PlaceCoordinateRepository coordinates, SourceDraftCoordinateCleaner drafts,
             PlaceDetailsClient details, PlacesClient places,
@@ -114,12 +123,13 @@ public class PlaceCoordinateRefresher {
                 log.info("30일 지난 Google 좌표를 지웠어요: cards={}, drafts={}", purged, cleanedDrafts);
             }
         }
-        if (!isRefreshEnabled) {
+        if (!isRefreshEnabled || isQuotaPaused()) {
             return 0;
         }
         int calls = 0;
+        isQuotaHitThisRun = false;
         for (Target target : claim(now)) {
-            if (!hasCallBudget(now, 1)) {
+            if (isQuotaHitThisRun || !hasCallBudget(now, 1)) {
                 transactions.executeWithoutResult(status -> coordinates.postpone(target.placeId(), null));
                 continue;
             }
@@ -181,11 +191,35 @@ public class PlaceCoordinateRefresher {
             PlaceLocation found = location;
             transactions.executeWithoutResult(status -> coordinates.applyRefresh(target.placeId(), found.googlePlaceId(),
                     PlaceValidator.toCoordinate(found.latitude()), PlaceValidator.toCoordinate(found.longitude()), now, null));
+        } catch (PlacesQuotaExceededException e) {
+            // 카드 문제가 아니라 할당량 문제라 이 카드도 바로 놓아줘요. 하루 한도면 태평양 시간 자정까지, 분당 한도면 이번 회차만 멈춰요.
+            transactions.executeWithoutResult(status -> coordinates.postpone(target.placeId(), null));
+            isQuotaHitThisRun = true;
+            if (e.isDaily()) {
+                quotaPausedUntil = nextQuotaReset();
+            }
+            log.warn("장소 정보 할당량을 넘어 좌표 갱신을 멈춰요: daily={}, until={}", e.isDaily(), quotaPausedUntil);
         } catch (IOException | RuntimeException e) {
             transactions.executeWithoutResult(status -> coordinates.postpone(target.placeId(), now.plus(RETRY_AFTER_ERROR)));
             log.warn("장소 좌표를 갱신하지 못했어요: placeId={}, type={}", target.placeId(), e.getClass().getSimpleName());
         }
         return countCalls(now, calls);
+    }
+
+    private boolean isQuotaPaused() {
+        if (quotaPausedUntil == null) {
+            return false;
+        }
+        if (clock.instant().isBefore(quotaPausedUntil)) {
+            return true;
+        }
+        quotaPausedUntil = null;
+        return false;
+    }
+
+    /** 다음 태평양 시간 자정 */
+    Instant nextQuotaReset() {
+        return clock.instant().atZone(QUOTA_RESET_ZONE).toLocalDate().plusDays(1).atStartOfDay(QUOTA_RESET_ZONE).toInstant();
     }
 
     /** 하루 호출 한도(인스턴스별). 서울 자정에 다시 세요. */

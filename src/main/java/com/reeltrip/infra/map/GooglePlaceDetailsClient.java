@@ -44,7 +44,7 @@ public class GooglePlaceDetailsClient implements PlaceDetailsClient {
         return PlaceLocation.found(id,lat,lng);
     }
 
-    /** 404(낡은 ID)는 null이에요. 400은 키 오류일 수도 있어서 낡은 ID로 보지 않고 일시 오류로 둬요. */
+    /** 404(낡은 ID)는 null, 429는 PlacesQuotaExceededException이에요. 400은 키 오류일 수도 있어서 낡은 ID로 보지 않고 일시 오류로 둬요. */
     JsonNode get(String googlePlaceId,String fieldMask) throws IOException {
         if(key.isBlank()) { throw new IOException("장소 검색 설정이 필요해요."); }
         if(googlePlaceId==null || !GooglePlacePhotoClient.PLACE_ID.matcher(googlePlaceId).matches()) { throw new IOException("장소 ID가 잘못됐어요."); }
@@ -52,6 +52,10 @@ public class GooglePlaceDetailsClient implements PlaceDetailsClient {
                 .header("X-Goog-Api-Key",key).header("X-Goog-FieldMask",fieldMask).GET().build();
         var response=http.send(request,256*1024,Duration.ofSeconds(5));
         if(response.statusCode()==404) { return null; }
+        // 429는 할당량 초과예요. 갱신 작업이 그날(또는 이번 회차) 남은 호출을 멈추도록 따로 알려요.
+        if(response.statusCode()==429) {
+            throw PlacesQuotaExceededException.fromBody(new String(response.body(),java.nio.charset.StandardCharsets.UTF_8));
+        }
         if(response.statusCode()!=200) { throw new IOException("장소 정보를 가져오지 못했어요."); }
         var root=mapper.readTree(response.body());
         if(root==null || !root.isObject()) { throw new IOException("장소 정보 응답이 잘못됐어요."); }

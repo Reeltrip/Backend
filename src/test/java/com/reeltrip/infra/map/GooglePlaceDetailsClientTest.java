@@ -47,6 +47,23 @@ class GooglePlaceDetailsClientTest {
         assertThatThrownBy(()->client().findLocation("ChIJold")).isInstanceOf(IOException.class);
     }
 
+    @Test @DisplayName("429는 할당량 초과로 알리고, 분당 한도 표시가 있을 때만 분당으로, 그 밖은 하루 한도로 본다.")
+    void quotaExceededIsTyped() throws Exception {
+        // given / when / then
+        String daily="{\"error\":{\"code\":429,\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"metadata\":"
+                +"{\"quota_limit\":\"GetPlaceRequestsPerDayPerProject\",\"quota_unit\":\"1/d/{project}\"}}]}}";
+        { var r=response(429,daily); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThatThrownBy(()->client().findLocation("ChIJold")).isInstanceOfSatisfying(PlacesQuotaExceededException.class,
+                e->assertThat(e.isDaily()).isTrue());
+        String minute="{\"error\":{\"code\":429,\"details\":[{\"metadata\":{\"quota_limit\":\"GetPlaceRequestsPerMinutePerProject\"}}]}}";
+        { var r=response(429,minute); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThatThrownBy(()->client().findLocation("ChIJold")).isInstanceOfSatisfying(PlacesQuotaExceededException.class,
+                e->assertThat(e.isDaily()).isFalse());
+        { var r=response(429,""); when(http.send(any(),anyInt(),any())).thenReturn(r); }
+        assertThatThrownBy(()->client().findLocation("ChIJold")).isInstanceOfSatisfying(PlacesQuotaExceededException.class,
+                e->assertThat(e.isDaily()).isTrue());
+    }
+
     @Test @DisplayName("키가 없거나 장소 ID 형식이 이상하면 Google을 부르지 않는다.")
     void failsClosedBeforeCalling() {
         assertThatThrownBy(()->new GooglePlaceDetailsClient(http,new ObjectMapper(),"").findLocation("ChIJabc")).isInstanceOf(IOException.class);

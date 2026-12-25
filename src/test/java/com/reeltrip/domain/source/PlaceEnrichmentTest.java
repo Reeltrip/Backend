@@ -75,7 +75,7 @@ class PlaceEnrichmentTest {
         assertThat(card.googlePlaceId()).isEqualTo("ChIJnew"); assertThat(card.latitude()).isEqualTo(34.0);
     }
 
-    @Test @DisplayName("장소를 못 찾거나 검색·좌표 조회가 실패해도 초안은 남긴다.")
+    @Test @DisplayName("장소를 못 찾거나 검색이 실패해도 초안은 남긴다.")
     void searchFailureDoesNotLoseCards() throws Exception {
         // given
         when(places.searchIds(anyString())).thenThrow(new java.io.IOException());
@@ -84,22 +84,31 @@ class PlaceEnrichmentTest {
                 .hasSize(1).first().satisfies(card->{
                     assertThat(card.googlePlaceId()).isNull(); assertThat(card.latitude()).isNull();
                 });
-        // given: ID는 찾았지만 좌표 조회가 실패
-        reset(places); when(places.searchIds(anyString())).thenReturn(List.of("ChIJabc"));
-        when(details.findLocation("ChIJabc")).thenThrow(new java.io.IOException());
-        // when / then: ID만 있고 좌표가 없는 카드는 만들지 않아요(좌표와 ID는 함께 넣어요)
+    }
+
+    @Test @DisplayName("장소 ID를 찾은 뒤 좌표 조회가 429·오류로 실패해도 ID는 남겨, 좌표 없이 저장되고 갱신 작업이 채우게 한다.")
+    void locationFailureKeepsPlaceId() throws Exception {
+        // given
+        when(places.searchIds(anyString())).thenReturn(List.of("ChIJabc"));
+        when(details.findLocation("ChIJabc")).thenThrow(new com.reeltrip.infra.map.PlacesQuotaExceededException(true));
+        // when / then
+        assertThat(new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
+                .first().satisfies(card->{ assertThat(card.googlePlaceId()).isEqualTo("ChIJabc"); assertThat(card.latitude()).isNull(); });
+        // given: 그 밖의 오류
+        reset(details); when(details.findLocation("ChIJabc")).thenThrow(new java.io.IOException("500"));
+        // when / then
+        assertThat(new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
+                .first().satisfies(card->assertThat(card.googlePlaceId()).isEqualTo("ChIJabc"));
+    }
+
+    @Test @DisplayName("Google이 찾은 장소 ID를 모른다고(404) 하면 지금처럼 ID 없이 초안만 남긴다.")
+    void notFoundDropsPlaceId() throws Exception {
+        // given
+        when(places.searchIds(anyString())).thenReturn(List.of("ChIJgone"));
+        when(details.findLocation("ChIJgone")).thenReturn(PlaceLocation.notFound());
+        // when / then
         assertThat(new PlaceEnrichmentService(places,details,true).enrich(7L,content,new ExtractionResult(null,List.of(draft(Category.FOOD)))))
                 .first().satisfies(card->{ assertThat(card.googlePlaceId()).isNull(); assertThat(card.latitude()).isNull(); });
-    }
-
-    private static PlaceDraft draft(Category category,String priceText) {
-        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
-                List.of("여행"),priceText,null,null,null,null,null,null,null,null,null,null,null);
-    }
-
-    private static PlaceDraft draft(Category category) {
-        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
-                List.of("여행"),"¥500",null,null,null,null,null,null,null,null,null,null,null);
     }
 
     @Test @DisplayName("장소 사진을 못 찾으면 유튜브 썸네일만 대신 쓰고, 인스타·네이버 사진은 카드에 넣지 않는다 (12-21 STO-02).")
@@ -116,5 +125,15 @@ class PlaceEnrichmentTest {
         assertThat(fromYoutube.imageUrl()).isEqualTo(content.thumbnailUrl());
         assertThat(fromInstagram).extracting(PlaceDraft::imageUrl).containsOnlyNulls();
         assertThat(fromNaver.imageUrl()).isNull();
+    }
+
+    private static PlaceDraft draft(Category category,String priceText) {
+        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
+                List.of("여행"),priceText,null,null,null,null,null,null,null,null,null,null,null);
+    }
+
+    private static PlaceDraft draft(Category category) {
+        return new PlaceDraft(null,category,"가게",null,null,null,null,null,null,"untrusted",42,
+                List.of("여행"),"¥500",null,null,null,null,null,null,null,null,null,null,null);
     }
 }

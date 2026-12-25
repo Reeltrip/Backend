@@ -51,6 +51,13 @@ sudo /opt/wayvi/scripts/vm/fetch-secrets.sh PROJECT_ID \
 - [deploy/runtime.env.example](../deploy/runtime.env.example)(Cloud Run 예시)은 아직 `false`예요. 이 문서에서는 고치지 않았어요.
 - VM에서는 `fetch-secrets.sh`가 실행될 때마다 `/etc/wayvi/runtime.env`에 `MAPS_PERSIST_ENRICHMENT=true`를 넣어요(다른 값이 있으면 바꿔요). VM용 예시는 [deploy/vm/runtime.env.example](../deploy/vm/runtime.env.example)이에요.
 
+### `PLACES_COORDINATE_REFRESH_DAILY_LIMIT` (12-24 STO-05)
+
+- 좌표 갱신 작업의 하루 Google 장소 상세 호출 한도예요. 앱 기본값은 2,000이지만 운영 Maps 프로젝트의 장소 상세 하루 할당량이 33건이라 VM은 `10`으로 둬요.
+- 전달 경로: `/etc/wayvi/runtime.env` → [deploy/vm/compose.yml](../deploy/vm/compose.yml)의 backend `env_file` → 컨테이너 환경 변수 → `app.places.coordinate-refresh.daily-limit`.
+- `bootstrap.sh`는 runtime.env가 없을 때만 예시를 복사해요. **이미 있는 VM은 `/etc/wayvi/runtime.env`에 `PLACES_COORDINATE_REFRESH_DAILY_LIMIT=10` 한 줄을 직접 더해야 해요.** 그다음 `deploy.sh`가 컨테이너를 다시 만들 때 읽어요. 확인: `sudo docker exec wayvi-backend-1 printenv PLACES_COORDINATE_REFRESH_DAILY_LIMIT`.
+- 429(할당량 초과)를 받으면 작업이 스스로 다음 태평양 시간 자정까지 갱신을 멈춰요. 30일 지난 좌표 정리는 계속 돌아요.
+
 ## 처음 설정
 
 1. VM에 레포를 `/opt/wayvi`로 받아요. systemd 유닛과 배포 워크플로가 이 경로를 써요.
